@@ -14,6 +14,8 @@ name: sync
 # overview and thumbnail are rebuilt, the whole tree is regenerated and
 # gated, then published: the catalog first, the state last. A second job,
 # with no cloud credentials, commits the tracked files the rebuild rewrote.
+# Every run then checks that main matches the publication and that the
+# documented queries run, and opens or closes the failure issue.
 
 on:
   schedule:
@@ -113,39 +115,17 @@ jobs:
         run: python tools/publish.py --confirm
 
       # Last: until this succeeds the next run sees the old state and
-      # rebuilds again, so a failure anywhere above is retried.
+      # rebuilds again, so a failure anywhere above is retried. A failure
+      # part way through is caught by the verify job's drift check.
       - name: Advance the sync state
         if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
         run: python tools/publish_state.py --confirm
 
-  # The documented queries against the new publication. A separate job, so a
-  # failing query cannot stop the commit job once the state is published: it
-  # fails the run and opens the issue instead. The docs are rebuilt from the
-  # published state, which is what readers now see.
-  verify:
-    needs: sync
-    if: needs.sync.outputs.changed == 'true' && !inputs.dry_run
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.12"
-
-      - name: Install tooling
-        run: python -m pip install --quiet -r requirements.txt
-
-      - name: Run the documented queries against the publication
-        run: |
-          python tools/build_catalog.py --from-published
-          python tests/test_doc_queries.py
-
   # Commits the tracked files the rebuild rewrote (collections, READMEs,
-  # styles, thumbnails). No cloud credentials here. If this job fails after a
-  # publish, the bucket is ahead of git: CI's build from the published state
-  # then shows a diff, and rerunning this job commits the saved files.
+  # styles, thumbnails) on top of the current main, which may have moved
+  # during a long sync. No cloud credentials here. If it fails after a
+  # publish, the verify job fails on the drift until a rerun of this job, or
+  # a sync with force, commits the files.
   commit:
     needs: sync
     if: needs.sync.outputs.changed == 'true' && !inputs.dry_run
@@ -154,6 +134,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -176,11 +158,53 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore(sync): rebuild from the ESA WorldCover bucket listing" -m "$summary"
-          git push
+          # A commit that landed meanwhile is kept: rebase onto it. A conflict
+          # on a generated file fails here, and verify reports the drift.
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            git pull --rebase origin main
+          done
+          exit 1
 
-  # One open issue per failure streak, closed by the next successful run. A
-  # run that published a change also leaves a notice: a new release needs its
-  # entry in tools/releases.json. Dry runs report nothing.
+  # Every non-dry run, changed or not: the tree rebuilt from the published
+  # state must equal main, and the documented queries must run against the
+  # publication. This notices a publication git never received (a failed
+  # commit job, or a state upload that stopped part way), and keeps the
+  # failure issue open until it is fixed.
+  verify:
+    needs: [sync, commit]
+    if: always() && needs.sync.result == 'success' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install tooling
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Compare the published state with main
+        run: |
+          python tools/build_catalog.py --from-published
+          drift=$(git status --porcelain --untracked-files=all -- catalog/)
+          if [ -n "$drift" ]; then
+            echo "$drift"
+            echo "main is behind the publication: rerun the commit job, or run this workflow with force"
+            exit 1
+          fi
+
+      - name: Run the documented queries against the publication
+        run: python tests/test_doc_queries.py
+
+  # One open issue per failure streak, closed by the next fully clean run. A
+  # run that published a change also leaves a notice, whatever failed after
+  # it: a new release needs its entry in tools/releases.json. Dry runs report
+  # nothing.
   report:
     needs: [sync, commit, verify]
     if: always() && !inputs.dry_run
@@ -193,7 +217,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          # verify runs after every successful sync, so anything but its
+          # success is a failure of this run.
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.verify.result != 'success' }}
           PUBLISHED: ${{ needs.sync.result == 'success' && needs.sync.outputs.changed == 'true' }}
         run: |
           set -euo pipefail
@@ -209,10 +235,10 @@ jobs:
             else
               gh issue create --title "$failure" --body "The scheduled sync failed: $RUN_URL. See AGENTS.md (State, Publishing) for what to check."
             fi
-            exit 0
-          fi
-          if [ -n "$number" ]; then
-            gh issue close "$number" --comment "The sync passed again: $RUN_URL"
+          elif [ -n "$number" ]; then
+            # verify reran the drift check and the queries, so a clean run
+            # means the earlier failure is resolved.
+            gh issue close "$number" --comment "The sync and its checks passed again: $RUN_URL"
           fi
           if [ "$PUBLISHED" = "true" ]; then
             notice="Sync published a change"

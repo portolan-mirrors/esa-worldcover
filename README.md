@@ -83,14 +83,17 @@ frequency as yearly, so a weekly check catches a new release within a week.
    rebuilds the release's overview and thumbnail and regenerates the tree.
 5. The job gates the tree with the same tests as CI and publishes the catalog.
    It publishes the state last, so a failed run is retried the next week. A
-   second job commits the tracked files that changed. A third job opens an
-   issue on failure, and also when a run published a change. A new release
-   then needs its citation and accuracy added to `tools/releases.json`.
+   second job commits the tracked files that changed, on top of the current
+   main. A third job, on every run, checks that the tree rebuilt from the
+   published state equals main and runs the documented queries. A fourth
+   opens an issue on failure (and closes it after a clean run), and leaves a
+   notice when a run published a change. A new release then needs its
+   citation and accuracy added to `tools/releases.json`.
 
 Credentials come from the org's OIDC role
 (`arn:aws:iam::939788573396:role/source-coop-portolan-mirrors`). The
-repository stores no secret. `publish.yml` publishes a metadata change merged
-to main. `docs-check.yml` runs the documented queries weekly and compares the
+repository stores no secret. `publish.yml` publishes main after every push
+to it. `docs-check.yml` runs the documented queries weekly and compares the
 publication with main.
 
 GitHub disables a scheduled workflow after 60 days without repository

@@ -4,8 +4,12 @@ tools/publish.py calls ``problems()`` before any upload, dry run included:
 
 * the root is the WorldCover catalog, not the template placeholder, and no
   ``TODO(setup)`` survives in the root documents;
-* every child collection has its generated ``items.parquet``, and its bytes
-  match the collection's ``items`` asset;
+* every ``worldcover-*`` directory is a child of the root, so a release
+  staged locally but not in the build cannot be uploaded;
+* no release state still waits for a rebuild (``pending``);
+* every child collection declares its ``items`` and ``overview`` assets, has
+  its generated ``items.parquet``, and its bytes match the declaration;
+* a local overview, index or thumbnail without a declaration is refused;
 * a local ``overview.tif`` or ``thumbnail.png`` matches the size and sha256
   its collection declares. A collection built from the published state has
   no local overview, which is fine: nothing is uploaded for it, and the
@@ -21,6 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKED_ASSETS = ("items", "overview", "thumbnail", "style")
+REQUIRED_ASSETS = ("items", "overview")
+LOCAL_FILES = {"items": "items.parquet", "overview": "overview.tif",
+               "thumbnail": "thumbnail.png"}
 PLACEHOLDER_IDS = {"example-catalog"}
 
 
@@ -32,7 +39,7 @@ def sha256_multihash(path: Path) -> str:
     return "1220" + digest.hexdigest()
 
 
-def problems(base: Path) -> list[str]:
+def problems(base: Path, state_dir: Path | None = None) -> list[str]:
     out = []
     root_path = base / "catalog.json"
     if not root_path.exists():
@@ -47,12 +54,28 @@ def problems(base: Path) -> list[str]:
     children = [link["href"] for link in root.get("links", []) if link.get("rel") == "child"]
     if not children:
         out.append("the root catalog has no child collection; build the tree first")
+    linked = {(base / href).resolve().parent for href in children}
+    for d in sorted(base.glob("worldcover-*")):
+        if d.resolve() not in linked:
+            out.append(f"{d.name} is not a child of the root; rebuild the tree")
+    if state_dir is not None:
+        for path in sorted(state_dir.glob("worldcover-*.json")):
+            pending = json.loads(path.read_text()).get("pending")
+            if pending:
+                out.append(f"{path.name} still waits for {pending}; finish tools/sync.py")
     for href in children:
         cpath = (base / href).resolve()
         if not cpath.exists():
             out.append(f"child {href} is missing")
             continue
         coll = json.loads(cpath.read_text())
+        assets = coll.get("assets", {})
+        for key in REQUIRED_ASSETS:
+            if key not in assets:
+                out.append(f"{coll['id']}: no {key} asset; finish tools/sync.py")
+        for key, name in LOCAL_FILES.items():
+            if key not in assets and (cpath.parent / name).exists():
+                out.append(f"{coll['id']}: {name} is on disk but not declared (stale?)")
         for key in CHECKED_ASSETS:
             asset = coll.get("assets", {}).get(key)
             if not asset or "://" in asset["href"]:
@@ -74,7 +97,7 @@ def problems(base: Path) -> list[str]:
 
 
 def main() -> int:
-    found = problems(ROOT / "catalog")
+    found = problems(ROOT / "catalog", ROOT / "work" / "state")
     for p in found:
         print(f"FAIL {p}")
     if not found:

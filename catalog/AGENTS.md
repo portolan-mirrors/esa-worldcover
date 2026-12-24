@@ -32,7 +32,7 @@ FROM read_parquet([
     'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet',
     'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/items.parquet'
 ])
-WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.60))  -- Buenos Aires
+WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.6))  -- Buenos Aires
 ORDER BY collection;
 ```
 

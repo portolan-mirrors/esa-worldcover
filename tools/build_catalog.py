@@ -490,6 +490,9 @@ THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
 POINT = ("N48E003", 4.35, 50.85, "central Brussels", 50)
 WINDOW = ("N51E003", 4.89, 52.37, "central Amsterdam")
 SHARES = ("N51E003", "the Netherlands and Belgium")
+BBOX = ("N51E003", (3.3, 50.7, 7.3, 53.6), "the Netherlands")
+# The root guide's point, looked up in every release at once.
+SHARED_POINT = ("S36W060", -58.38, -34.60, "Buenos Aires")
 
 
 def examples(rel: Release) -> dict:
@@ -512,7 +515,24 @@ def examples(rel: Release) -> dict:
                                round(lon + 0.01, 2), round(lat + 0.01, 2)), "lat": lat}
     tile, place = SHARES if SHARES[0] in rel.tiles else (fallback, f"tile {fallback}")
     ex["shares"] = {"tile": tile, "key": rel.tiles[tile]["key"], "place": place}
+    box, place = (BBOX[1], BBOX[2]) if BBOX[0] in rel.tiles else \
+        ((flon + 0.5, flat + 0.5, flon + 2.5, flat + 2.5), f"inside tile {fallback}")
+    ex["bbox"] = {"box": box, "place": place}
     return ex
+
+
+def shared_point(rels: list[Release]) -> tuple[float, float, str]:
+    """A point whose tile every release has, for the cross-release query:
+    Buenos Aires when every release covers it, else the centre of the first
+    tile all releases share."""
+    common = set.intersection(*(set(r.tiles) for r in rels))
+    if SHARED_POINT[0] in common:
+        return SHARED_POINT[1:]
+    if not common:
+        raise SystemExit("the releases share no tile; the root guide needs a shared point")
+    tile = sorted(common)[0]
+    lon, lat = tile_origin(tile)
+    return lon + 1.5, lat + 1.5, f"the centre of tile {tile}"
 
 def legend_table() -> str:
     rows = ["| Code | Class | Colour | Definition (PUM v2.0, Table 3) |",
@@ -736,13 +756,14 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "GROUP BY 1 ORDER BY 1;",
         "```",
         "",
-        "Tiles that intersect a bounding box (here the Netherlands), with their URLs:",
+        f"Tiles that intersect a bounding box (here {ex['bbox']['place']}), with their URLs:",
         "",
         "```sql",
         "INSTALL spatial; LOAD spatial;",
         "SELECT id, assets.map.href AS href",
         f"FROM read_parquet('{url}')",
-        "WHERE ST_Intersects(geometry, ST_MakeEnvelope(3.3, 50.7, 7.3, 53.6))",
+        "WHERE ST_Intersects(geometry, ST_MakeEnvelope({}, {}, {}, {}))".format(
+            *ex["bbox"]["box"]),
         "ORDER BY id;",
         "```",
         "",
@@ -937,6 +958,7 @@ def root_agents(rels: list[Release]) -> str:
     ids = [r.id for r in rels]
     urls = ",\n    ".join(f"'{items_url(r)}'" for r in rels)
     latest = rels[-1]
+    plon, plat, place = shared_point(rels)
     return "\n".join([
         "# Agent guide: ESA WorldCover 10 m",
         "",
@@ -974,7 +996,7 @@ def root_agents(rels: list[Release]) -> str:
         "INSTALL spatial; LOAD spatial;",
         "SELECT collection, id, assets.map.href AS href",
         f"FROM read_parquet([\n    {urls}\n])",
-        "WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.60))  -- Buenos Aires",
+        f"WHERE ST_Intersects(geometry, ST_Point({plon}, {plat}))  -- {place}",
         "ORDER BY collection;",
         "```",
         "",
@@ -1047,23 +1069,34 @@ def download_published(missing_ok: bool = False) -> list[str]:
     Returns the published releases; with ``missing_ok`` an unpublished
     catalog (no releases.json yet) gives an empty baseline.
     """
-    STATE.mkdir(parents=True, exist_ok=True)
-    for old in [*STATE.glob("worldcover-*.json"), STATE / "releases.json"]:
-        old.unlink(missing_ok=True)
+    # Everything is fetched and checked in memory first, so a failed or
+    # partial download leaves the previous local baseline untouched.
     try:
         index = json.loads(urllib.request.urlopen(f"{PUBLIC}/sync/releases.json",
                                                   timeout=60).read())
     except urllib.error.HTTPError as exc:
-        if exc.code == 404 and missing_ok:
-            return []
-        raise
-    for rel in index["releases"]:
+        if not (exc.code == 404 and missing_ok):
+            raise
+        index = None
+    fetched = {}
+    for rel in (index or {}).get("releases", []):
         data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json", timeout=120).read()
         state = json.loads(data)
         if state.get("release") != rel:
             raise SystemExit(f"sync/{coll_id(rel)}.json describes {state.get('release')!r}, "
                              f"not {rel!r}")
-        (STATE / f"{coll_id(rel)}.json").write_bytes(data)
+        fetched[f"{coll_id(rel)}.json"] = data
+    if index is not None and not fetched:
+        raise SystemExit("the published sync/releases.json lists no release")
+    STATE.mkdir(parents=True, exist_ok=True)
+    for old in [*STATE.glob("worldcover-*.json"), STATE / "releases.json"]:
+        old.unlink(missing_ok=True)
+    for name, data in fetched.items():
+        tmp = STATE / f".{name}.tmp"
+        tmp.write_bytes(data)
+        tmp.replace(STATE / name)
+    if index is None:
+        return []
     write_json(STATE / "releases.json", index)
     return list(index["releases"])
 
@@ -1100,6 +1133,12 @@ def build(from_published: bool = False) -> list[Release]:
         missing = [t for t, m in rel.tiles.items() if not m.get("sha256")]
         if missing:
             raise SystemExit(f"{rel.id}: {len(missing)} tiles have no sha256; run tools/sync.py")
+        docs = [d["key"] for d in rel.facts.get("docs", [])
+                if d["key"] in rel.state.get("docs", {})
+                and not rel.state["docs"][d["key"]].get("sha256")]
+        if docs:
+            raise SystemExit(f"{rel.id}: docs without sha256 {docs}; run tools/sync.py "
+                             "(without --no-hash)")
         cdir = CATALOG / rel.id
         # Generated subtrees are rebuilt from scratch, so a tile ESA removed
         # leaves no stale item behind.
@@ -1142,6 +1181,11 @@ def build(from_published: bool = False) -> list[Release]:
                                         "file:checksum": multihash(sha256_file(style))})
         dump(cdir / "collection.json", coll)
         print(f"{rel.id}: {len(items)} items in {len(rel.macros)} macrotiles", flush=True)
+    # A release directory with no state (staged locally, never published)
+    # must not stay in the tree, where the publisher would upload it.
+    for stale in sorted(set(CATALOG.glob("worldcover-*")) - {CATALOG / r.id for r in rels}):
+        print(f"removing {stale.name}: not a release of this build")
+        shutil.rmtree(stale)
     root = root_catalog(rels)
     root["links"] = [link for link in root["links"] if link]
     dump(CATALOG / "catalog.json", root)

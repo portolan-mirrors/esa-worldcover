@@ -153,6 +153,23 @@ with tempfile.TemporaryDirectory() as tmp:
     check(len(found) == 1 and "overview.tif" in found[0], "the preflight refuses a stale overview")
     (base / "c" / "overview.tif").unlink()
     check(preflight.problems(base) == [], "a tree without a local overview passes the preflight")
+    (base / "worldcover-2030-v900").mkdir()
+    check(any("not a child" in p for p in preflight.problems(base)),
+          "the preflight refuses a release directory the root does not link")
+    (base / "worldcover-2030-v900").rmdir()
+    coll = json.loads((base / "c" / "collection.json").read_text())
+    del coll["assets"]["overview"]
+    (base / "c" / "collection.json").write_text(json.dumps(coll))
+    (base / "c" / "overview.tif").write_bytes(b"old")
+    found = preflight.problems(base)
+    check(any("no overview asset" in p for p in found)
+          and any("not declared" in p for p in found),
+          "the preflight refuses a collection without its overview, and an undeclared file")
+    states = base / "state"
+    states.mkdir()
+    (states / "worldcover-2021-v200.json").write_text(json.dumps({"pending": ["rasters"]}))
+    check(any("waits for" in p for p in preflight.problems(base, states)),
+          "the preflight refuses a pending release state")
 
 for tile, macro in {"N00E009": "S30E000", "N36E003": "N30E000", "S60W027": "S90W060",
                     "N81E048": "N30E000", "S57E177": "S90E120", "N27W180": "S30W180",
@@ -179,6 +196,11 @@ check("the centre of tile" in readme and "Brussels" not in readme,
       "a release without the Brussels tile gets a quickstart at a tile it has")
 check("Amsterdam" not in agents and "S06E036" in agents or "S03E033" in agents,
       "a release without the Amsterdam tile gets recipes on a tile it has")
+check("ST_MakeEnvelope(36.5, -5.5, 38.5, -3.5)" in agents or
+      "ST_MakeEnvelope(33.5, -2.5, 35.5, -0.5)" in agents,
+      "a release without the Netherlands gets a bounding box inside a tile it has")
+check(build_catalog.shared_point([rel]) == (34.5, -1.5, "the centre of tile S03E033"),
+      "the root guide's point falls back to a tile every release has")
 check(coll["id"] == "worldcover-2024-v300" and "sci:doi" not in coll,
       "an unknown release builds a collection without a citation it does not have")
 

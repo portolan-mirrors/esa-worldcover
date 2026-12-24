@@ -64,8 +64,8 @@ Never hand-edit a state file.
 ### Publishing
 
 CI publishes: `.github/workflows/sync.yml` (weekly, after a change upstream)
-and `.github/workflows/publish.yml` (on a merge to main that changes the
-catalog or the tools), both with the org's OIDC role. To publish by hand from
+and `.github/workflows/publish.yml` (on every push to main, while that
+commit is still the tip), both with the org's OIDC role. To publish by hand from
 the VM:
 
 ```bash

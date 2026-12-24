@@ -1,24 +1,21 @@
 name: publish
 
-# Publish a merged metadata change, so a fix on main reaches readers without
-# waiting for the next upstream change. The tree is rebuilt from the
-# published release states, so this republishes the same tiles with the new
-# metadata; it never hashes or lists ESA's bucket.
+# Publish main, so a merged metadata fix reaches readers without waiting for
+# the next upstream change. The tree is rebuilt from the published release
+# states, so this republishes the same tiles with the new metadata; it never
+# hashes or lists ESA's bucket, and publish.py uploads only changed files.
 #
-# It publishes main only, and only while the checked-out commit is still the
-# tip of main: a rerun of an older run, or a dispatch from another ref, must
-# not put older docs over newer ones. It stops before any upload when the
-# rebuilt tracked files differ from git: that means the bucket holds a sync
-# that git has not committed (rerun the sync's commit job), or a generator
-# change whose output was not committed.
+# Every push to main runs it (no path filter), so when main moves on, the
+# newer commit's own run publishes it. A run whose commit is no longer the
+# tip of main when it is about to upload stops: older docs never go over
+# newer ones. It also stops before any upload when the rebuilt tracked files
+# differ from git: the bucket then holds a sync that git has not committed
+# (rerun the sync's commit job), or a generator change whose output was not
+# committed.
 
 on:
   push:
     branches: [main]
-    paths:
-      - "catalog/**"
-      - "tools/**"
-      - "requirements.txt"
   workflow_dispatch:
 
 permissions:
@@ -38,16 +35,6 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-
-      - name: Stop unless this commit is the tip of main
-        run: |
-          git fetch --quiet origin main
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-            echo "HEAD $(git rev-parse HEAD) is not origin/main $(git rev-parse origin/main); not publishing"
-            exit 1
-          fi
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -81,8 +68,18 @@ jobs:
           role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
           aws-region: us-west-2
 
-      - name: Publish the catalog
-        run: python tools/publish.py --confirm
+      # Checked last, right before the upload: a newer commit has its own
+      # run, which publishes it.
+      - name: Publish the catalog, if this commit is still the tip of main
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" != "$SHA" ]; then
+            echo "main is at $tip, not $SHA; its own run publishes it"
+            exit 0
+          fi
+          python tools/publish.py --confirm
 
       - name: Run the documented queries against the publication
         run: python tests/test_doc_queries.py

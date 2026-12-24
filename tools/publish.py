@@ -460,7 +460,7 @@ def main() -> int:
     # The tree must be complete and its local data must match its metadata,
     # or a fresh checkout or a stale overview could be published.
     from preflight import problems
-    found = problems(ROOT / config["publish_dir"])
+    found = problems(ROOT / config["publish_dir"], ROOT / "work" / "state")
     if found:
         print("refusing to publish:", file=sys.stderr)
         for problem in found:

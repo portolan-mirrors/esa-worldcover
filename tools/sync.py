@@ -73,6 +73,11 @@ def main() -> int:
             pending |= {"rasters", "catalog"}
         if pending:
             todo[key] = pending
+            # Written down before any work, so a forced or overview-less
+            # rebuild that fails half way is still pending on the next run.
+            if sorted(pending) != state.get("pending"):
+                state["pending"] = sorted(pending)
+                upstream.write_json(path, state)
         s.update(new_release=is_new, known=key in facts, pending=sorted(pending))
         summaries.append({k: (len(v) if isinstance(v, list) and k != "pending" else v)
                           for k, v in s.items()})

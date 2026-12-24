@@ -56,10 +56,22 @@ for href in children:
     if not state_path.exists():
         failures.append(f"{cid}: no release state at {state_path}; build the tree first")
         continue
-    state_ids = sorted(re.search(r"_([NS]\d{2}[EW]\d{3})_Map\.tif$", k).group(1)
-                       for k in json.loads(state_path.read_text())["tiles"])
+    digests = {re.search(r"_([NS]\d{2}[EW]\d{3})_Map\.tif$", k).group(1): m.get("sha256")
+               for k, m in json.loads(state_path.read_text())["tiles"].items()}
+    state_ids = sorted(digests)
+    # Every item's own id must be its folder's tile, and its map checksum
+    # the state's digest of that tile.
+    item_ids = []
+    for path in item_files:
+        item = json.loads(path.read_text())
+        item_ids.append(item["id"])
+        if item["id"] != path.stem:
+            failures.append(f"{cid}: {path.name} holds the item {item['id']}")
+        checksum = item["assets"]["map"].get("file:checksum")
+        if not digests.get(path.stem) or checksum != "1220" + digests[path.stem]:
+            failures.append(f"{cid}: {path.stem} map checksum is not the state's sha256")
     ids = table.column("id").to_pylist()
-    sets = {"tiles in state": state_ids, "item files": file_ids,
+    sets = {"tiles in state": state_ids, "item files": file_ids, "item ids": item_ids,
             "item links": linked_ids, "parquet rows": ids}
     counts = {k: len(v) for k, v in sets.items()}
     for name, values in sets.items():
