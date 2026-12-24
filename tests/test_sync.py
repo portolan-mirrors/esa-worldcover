@@ -195,6 +195,11 @@ coll = build_catalog.collection_for(rel, [rel], Path("/nonexistent/thumbnail.png
 check("accuracy above" not in readme and "section 5.3.1" not in readme
       and "Table 4" not in readme,
       "an unknown release's README points at no accuracy or manual it does not have")
+partial = build_catalog.Release(fake, {"limitations": ["First limitation.", "Second limitation."],
+                                      "limitations_pages": [3]})
+text = build_catalog.collection_readme(partial, [partial])
+check("First limitation." in text and "Second limitation." in text,
+      "a limitation without a page is still listed")
 check("`pum`" not in readme and "Product User Manual" not in readme,
       "an unknown release's README lists no document asset it does not have")
 check("the centre of tile" in readme and "Brussels" not in readme,

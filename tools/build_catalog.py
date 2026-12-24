@@ -717,9 +717,11 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
     ]
     if f.get("limitations"):
         lines += [f"ESA lists these in the {pum_link}, section 4 (quoted):", ""]
-        pages = f.get("limitations_pages") or [None] * len(f["limitations"])
-        lines += [f"- {x}" + (f" ({pum_page(pg)})" if pg else "")
-                  for x, pg in zip(f["limitations"], pages)]
+        # Every limitation is listed; one without a page is listed unlinked.
+        pages = f.get("limitations_pages") or []
+        for n, x in enumerate(f["limitations"]):
+            pg = pages[n] if n < len(pages) else None
+            lines.append(f"- {x}" + (f" ({pum_page(pg)})" if pg else ""))
     else:
         lines += [f"See ESA's {pum_link}." if not pum else f"See the {pum_link}."]
     lines += [
