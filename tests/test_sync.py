@@ -214,6 +214,19 @@ check(hrefs["root"] == f"{build_catalog.PUBLIC}/catalog.json"
       and hrefs["self"] == f"{build_catalog.PUBLIC}/c/m/b/T/T.json",
       "parquet rows carry absolute links that resolve to the same objects")
 
+# The preflight refuses any local asset that points at a folder.
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    (base / "catalog.json").write_text(json.dumps(
+        {"id": "esa-worldcover", "links": [{"rel": "child", "href": "./c/collection.json"}]}))
+    (base / "c" / "styles").mkdir(parents=True)
+    (base / "c" / "collection.json").write_text(json.dumps({"id": "c", "assets": {
+        "items": {"href": "https://example.org/items.parquet"},
+        "overview": {"href": "https://example.org/overview.tif"},
+        "pum": {"href": "./styles/"}}}))
+    check(any("pum asset points at ./styles/" in p for p in preflight.problems(base)),
+          "the preflight refuses a document asset that points at a folder")
+
 # A failed download keeps the previous baseline; a partial one is refused.
 with tempfile.TemporaryDirectory() as tmp:
     import io
@@ -221,11 +234,18 @@ with tempfile.TemporaryDirectory() as tmp:
     saved = (build_catalog.STATE, urllib.request.urlopen)
     build_catalog.STATE = Path(tmp) / "state"
     build_catalog.STATE.mkdir()
-    old = {"release": "v100/2020", "tiles": {}}
+    def buildable(rel, tile="N00E009", sha="0"):
+        version, year = rel.split("/")
+        key = f"{rel}/map/ESA_WorldCover_10m_{year}_{version}_{tile}_Map.tif"
+        return {"release": rel, "synced": "2026-01-01T00:00:00Z", "tiles": {key: {
+            "size": 1, "etag": "e", "last_modified": "2026-01-01T00:00:00Z",
+            "sha256": sha * 64}}}
+
+    old = buildable("v100/2020")
     (build_catalog.STATE / "worldcover-2020-v100.json").write_text(json.dumps(old))
     (build_catalog.STATE / "releases.json").write_text(json.dumps({"releases": ["v100/2020"]}))
     served = {"releases.json": {"releases": ["v100/2020", "v200/2021"]},
-              "worldcover-2020-v100.json": {"release": "v100/2020", "tiles": {"new": 1}}}
+              "worldcover-2020-v100.json": buildable("v100/2020", sha="1")}
 
     def fake_urlopen(url, timeout=None):
         name = url.rsplit("/", 1)[-1]
@@ -253,7 +273,18 @@ with tempfile.TemporaryDirectory() as tmp:
         check(json.loads((build_catalog.STATE / "worldcover-2020-v100.json").read_text()) == old,
               "a malformed index leaves the previous baseline untouched")
         served["releases.json"] = good_index
-        served["worldcover-2021-v200.json"] = {"release": "v200/2021", "tiles": {}}
+        for bad in ({"release": "v200/2021", "tiles": {}},
+                    dict(buildable("v200/2021"), synced=None),
+                    {"release": "v200/2021", "synced": "x", "tiles": {"v200/2021/map/x.tif": {}}}):
+            served["worldcover-2021-v200.json"] = bad
+            try:
+                build_catalog.download_published()
+                check(False, f"a state {bad!r} is refused")
+            except SystemExit:
+                pass
+        check(json.loads((build_catalog.STATE / "worldcover-2020-v100.json").read_text()) == old,
+              "an unbuildable state leaves the previous baseline untouched")
+        served["worldcover-2021-v200.json"] = buildable("v200/2021")
         check(build_catalog.download_published() == ["v100/2020", "v200/2021"]
               and len(list(build_catalog.STATE.glob("worldcover-*.json"))) == 2,
               "a complete download replaces the baseline")

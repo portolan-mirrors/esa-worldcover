@@ -76,6 +76,13 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
                 assets[key] = asset
             else:
                 out.append(f"{coll['id']}: the {key} asset has no usable href")
+        # No local asset may point at a folder: it would publish a broken link.
+        for key, asset in assets.items():
+            if "://" not in asset["href"]:
+                target = cpath.parent / asset["href"]
+                if target.exists() and not target.is_file():
+                    out.append(f"{coll['id']}: the {key} asset points at {asset['href']}, "
+                               "which is not a file")
         for key in REQUIRED_ASSETS:
             if not (assets.get(key) or {}).get("href"):
                 out.append(f"{coll['id']}: no {key} asset; finish tools/sync.py")
@@ -102,9 +109,7 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
             if not local.exists():
                 continue
             if not local.is_file():
-                out.append(f"{coll['id']}: the {key} asset points at {asset['href']}, "
-                           "which is not a file")
-                continue
+                continue  # reported above
             size = local.stat().st_size
             if asset.get("file:size") not in (None, size):
                 out.append(f"{coll['id']}: {asset['href']} is {size} bytes, the collection "

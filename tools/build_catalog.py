@@ -1062,6 +1062,32 @@ def root_catalog(rels: list[Release]) -> dict:
 
 # ---------------------------------------------------------------- build
 
+def state_problems(state, release: str) -> list[str]:
+    """What keeps ``state`` from being the buildable state of ``release``."""
+    if not isinstance(state, dict):
+        return ["not a JSON object"]
+    out = []
+    if state.get("release") != release:
+        out.append(f"describes {state.get('release')!r}, not {release!r}")
+    if not isinstance(state.get("synced"), str):
+        out.append("has no synced time")
+    tiles = state.get("tiles")
+    if not isinstance(tiles, dict) or not tiles:
+        return out + ["lists no tile"]
+    for key, meta in tiles.items():
+        if not (isinstance(key, str) and key.startswith(f"{release}/map/")
+                and TILE_RE.match(key.rsplit("/", 1)[-1])):
+            out.append(f"has a tile key {key!r} outside {release}/map/")
+        elif not (isinstance(meta, dict) and isinstance(meta.get("size"), int)
+                  and isinstance(meta.get("etag"), str)
+                  and isinstance(meta.get("last_modified"), str)
+                  and re.fullmatch(r"[0-9a-f]{64}", str(meta.get("sha256")))):
+            out.append(f"has incomplete metadata for {key}")
+        if len(out) > 5:
+            break
+    return out
+
+
 def download_published(missing_ok: bool = False) -> list[str]:
     """Replace work/state with the state the published catalog was built from.
 
@@ -1089,12 +1115,10 @@ def download_published(missing_ok: bool = False) -> list[str]:
     fetched = {}
     for rel in (index or {}).get("releases", []):
         data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json", timeout=120).read()
-        state = json.loads(data)
-        if not isinstance(state, dict) or not isinstance(state.get("tiles"), dict):
-            raise SystemExit(f"sync/{coll_id(rel)}.json is not a release state")
-        if state.get("release") != rel:
-            raise SystemExit(f"sync/{coll_id(rel)}.json describes {state.get('release')!r}, "
-                             f"not {rel!r}")
+        problems = state_problems(json.loads(data), rel)
+        if problems:
+            raise SystemExit(f"sync/{coll_id(rel)}.json {'; '.join(problems)}; "
+                             "the local state is unchanged")
         fetched[f"{coll_id(rel)}.json"] = data
     # The whole generation is written to a staging folder, then swapped in
     # with two renames. If the run stops between them, work/state is absent
