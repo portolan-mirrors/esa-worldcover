@@ -26,6 +26,7 @@ import hashlib
 import json
 import math
 import shutil
+import tempfile
 import sys
 import urllib.error
 import urllib.parse
@@ -1091,19 +1092,21 @@ def download_published(missing_ok: bool = False) -> list[str]:
     # The whole generation is written to a staging folder, then swapped in
     # with two renames. If the run stops between them, work/state is absent
     # and load_states() refuses to build until the download is repeated; the
-    # previous generation stays in state.old until a later download succeeds.
-    staging, old = STATE.with_name("state.new"), STATE.with_name("state.old")
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True)
+    # previous generation is then still in a work/state.old-* folder.
+    # The folders are this call's own (mkdtemp), so nothing else is removed.
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="state.new-", dir=STATE.parent))
     for name, data in fetched.items():
         (staging / name).write_bytes(data)
     if index is not None:
         (staging / "releases.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
-    shutil.rmtree(old, ignore_errors=True)
+    old = None
     if STATE.exists():
+        old = Path(tempfile.mkdtemp(prefix="state.old-", dir=STATE.parent)) / "state"
         STATE.rename(old)
     staging.rename(STATE)
-    shutil.rmtree(old, ignore_errors=True)
+    if old is not None:
+        shutil.rmtree(old.parent)
     return list(index["releases"]) if index else []
 
 

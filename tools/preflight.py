@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECKED_ASSETS = ("items", "overview", "thumbnail", "style")
 REQUIRED_ASSETS = ("items", "overview")
 LOCAL_FILES = {"items": "items.parquet", "overview": "overview.tif",
-               "thumbnail": "thumbnail.png"}
+               "thumbnail": "thumbnail.png", "style": "styles/default.json"}
 PLACEHOLDER_IDS = {"example-catalog"}
 
 
@@ -69,7 +69,12 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
             out.append(f"child {href} is missing")
             continue
         coll = json.loads(cpath.read_text())
-        assets = coll.get("assets", {})
+        assets = {}
+        for key, asset in (coll.get("assets") or {}).items():
+            if isinstance(asset, dict) and isinstance(asset.get("href"), str) and asset["href"]:
+                assets[key] = asset
+            else:
+                out.append(f"{coll['id']}: the {key} asset has no usable href")
         for key in REQUIRED_ASSETS:
             if not (assets.get(key) or {}).get("href"):
                 out.append(f"{coll['id']}: no {key} asset; finish tools/sync.py")
@@ -89,7 +94,7 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
             elif not asset.get("file:checksum"):
                 out.append(f"{coll['id']}: the {key} asset has no file:checksum")
         for key in CHECKED_ASSETS:
-            asset = coll.get("assets", {}).get(key)
+            asset = assets.get(key)
             if not asset or "://" in asset["href"]:
                 continue
             local = (cpath.parent / asset["href"]).resolve()

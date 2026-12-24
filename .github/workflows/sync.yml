@@ -146,23 +146,23 @@ jobs:
       # The artifact was built by the generator at the sync's revision. If
       # main changed the generator or the catalog since, copying it over
       # would revert that change: stop, and let a sync with force rebuild
-      # from the current main. A rerun of this job checks the same way.
-      - name: Stop if main changed the generator or the catalog since the sync
+      # from the current main. The check is repeated against every main this
+      # job rebases onto, and a rerun of the job checks the same way.
+      - name: Commit
         env:
           SYNC_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          changed=$(git diff --name-only "$SYNC_SHA" HEAD -- catalog tools requirements.txt)
-          if [ -n "$changed" ]; then
-            echo "main changed these since the sync's revision $SYNC_SHA:"
-            echo "$changed"
-            echo "run this workflow with force to rebuild from the current main"
-            exit 1
-          fi
-
-      - name: Commit
-        run: |
-          set -euo pipefail
+          guard() {
+            changed=$(git diff --name-only "$SYNC_SHA" "$1" -- catalog tools requirements.txt)
+            if [ -n "$changed" ]; then
+              echo "main changed these since the sync's revision $SYNC_SHA:"
+              echo "$changed"
+              echo "run this workflow with force to rebuild from the current main"
+              exit 1
+            fi
+          }
+          guard HEAD
           cp -r "$RUNNER_TEMP/tracked/catalog/." catalog/
           git add catalog/catalog.json catalog/README.md catalog/AGENTS.md \
             catalog/worldcover-*/collection.json \
@@ -176,11 +176,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore(sync): rebuild from the ESA WorldCover bucket listing" -m "$summary"
-          # A commit that landed meanwhile is kept: rebase onto it. A conflict
-          # on a generated file fails here, and verify reports the drift.
+          # An unrelated commit that landed meanwhile is kept: rebase onto it.
           for attempt in 1 2 3; do
-            if git push; then exit 0; fi
-            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            git fetch origin main
+            guard origin/main
+            git rebase origin/main
           done
           exit 1
 
