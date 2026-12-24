@@ -136,7 +136,14 @@
     ],
     "pum_wms_page": 18,
     "accuracy_page": 21,
-    "limitations_page": 15
+    "limitations_pages": [
+      15,
+      15,
+      15,
+      16,
+      16
+    ],
+    "license_page": 17
   },
   "v200/2021": {
     "released": "on 28 October 2022",
@@ -252,6 +259,12 @@
     ],
     "pum_wms_page": 20,
     "accuracy_page": 24,
-    "limitations_page": 17
+    "limitations_pages": [
+      17,
+      17,
+      17,
+      18
+    ],
+    "license_page": 19
   }
 }

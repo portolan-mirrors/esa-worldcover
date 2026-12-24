@@ -547,7 +547,8 @@ def shared_point(rels: list[Release]) -> tuple[float, float, str]:
     return lon + 1.5, lat + 1.5, f"the centre of tile {tile}"
 
 def legend_table() -> str:
-    rows = ["| Code | Class | Colour | Definition (PUM v2.0, Table 3) |",
+    rows = ["| Code | Class | Colour | Definition ([PUM v2.0, Table 3, page 15]"
+            f"({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)) |",
             "|---:|---|---|---|"]
     for v, _, t, c, d in CLASSES:
         rows.append(f"| {v} | {t} | `#{c}` | {d} |")
@@ -715,9 +716,10 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "",
     ]
     if f.get("limitations"):
-        lines += [f"ESA lists these in the {pum_page(f.get('limitations_page'))}, section 4 "
-                  "(quoted):", ""]
-        lines += [f"- {x}" for x in f["limitations"]]
+        lines += [f"ESA lists these in the {pum_link}, section 4 (quoted):", ""]
+        pages = f.get("limitations_pages") or [None] * len(f["limitations"])
+        lines += [f"- {x}" + (f" ({pum_page(pg)})" if pg else "")
+                  for x, pg in zip(f["limitations"], pages)]
     else:
         lines += [f"See ESA's {pum_link}." if not pum else f"See the {pum_link}."]
     lines += [
@@ -752,7 +754,9 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "",
         "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ESA: \"The WorldCover "
         "product is provided free of charge, without restriction of use.\" For a published "
-        f"map, ESA asks for this attribution: \"{rel.attribution}\".",
+        f"map, ESA asks for this attribution: \"{rel.attribution}\""
+        + (f" ({pum_page(f['license_page'])}, sections 5.1 and 5.2)." if f.get("license_page")
+           else "."),
         "",
     ]
     if f.get("citation"):

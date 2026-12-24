@@ -24,7 +24,7 @@ The items sit in 18 subcatalogs, one per ESA macrotile of 60 x 60 degrees (the g
 
 ## Legend
 
-| Code | Class | Colour | Definition (PUM v2.0, Table 3) |
+| Code | Class | Colour | Definition ([PUM v2.0, Table 3, page 15](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)) |
 |---:|---|---|---|
 | 10 | Tree cover | `#006400` | Any geographic area dominated by trees with a cover of 10% or more. |
 | 20 | Shrubland | `#ffbb22` | Any geographic area dominated by natural shrubs having a cover of 10% or more. |
@@ -102,12 +102,12 @@ Not suited to:
 
 ## Known limitations
 
-ESA lists these in the [Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17), section 4 (quoted):
+ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf), section 4 (quoted):
 
-- Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover.
-- Hard borders (see e.g. 31.40°E, 13.20°N): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas.
-- Water on glaciers/ice sheets/mountain shadows (e.g. 73.28°W, 49.89°S): Some areas in the ablation zone of glaciers & mountain shadows are sometimes misclassified as water bodies.
-- Agriculture vs wetland confusion (e.g. 56.73°W, 27.28°S): Due to the high spectral similarity between (irrigated) agriculture and herbaceous wetland, sometimes misclassifications happen between those classes
+- Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover. ([Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17))
+- Hard borders (see e.g. 31.40°E, 13.20°N): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas. ([Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17))
+- Water on glaciers/ice sheets/mountain shadows (e.g. 73.28°W, 49.89°S): Some areas in the ablation zone of glaciers & mountain shadows are sometimes misclassified as water bodies. ([Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17))
+- Agriculture vs wetland confusion (e.g. 56.73°W, 27.28°S): Due to the high spectral similarity between (irrigated) agriculture and herbaceous wetland, sometimes misclassifications happen between those classes ([Product User Manual, page 18](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=18))
 
 Limits of this mirror:
 
@@ -121,6 +121,6 @@ Source: `s3://esa-worldcover/v200/2021/map/` (eu-central-1), listed anonymously.
 
 ## License and citation
 
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ESA: "The WorldCover product is provided free of charge, without restriction of use." For a published map, ESA asks for this attribution: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium".
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ESA: "The WorldCover product is provided free of charge, without restriction of use." For a published map, ESA asks for this attribution: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium" ([Product User Manual, page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=19), sections 5.1 and 5.2).
 
 Cite the data as: Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbazar, N.E., Xu, P., Ramoino, F., Arino, O., 2022. ESA WorldCover 10 m 2021 v200. doi:10.5281/zenodo.7254221. [doi:10.5281/zenodo.7254221](https://doi.org/10.5281/zenodo.7254221)
