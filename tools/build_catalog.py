@@ -499,10 +499,26 @@ def quote_line(e: dict) -> str:
 
 RELEASE_WARNING = ("the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify "
                    "changes in land cover")
-POINT = ("N48E003", 4.35, 50.85, "central Brussels", 50)
-WINDOW = ("N51E003", 4.89, 52.37, "central Amsterdam")
-SHARES = ("N51E003", "the Netherlands and Belgium")
-BBOX = ("N51E003", (3.3, 50.7, 7.3, 53.6), "the Netherlands")
+# Places the recipes use, per release, when the release has their tiles:
+# (tile, lon, lat, place[, class code]). Each release gets its own places, so
+# its guide shows something the other's does not. The point classes were read
+# from the tiles before they were written down (50, built-up, in both), and
+# tests/test_doc_queries.py reruns every recipe.
+PLACES = {
+    "v200/2021": {
+        "point": ("N48E003", 4.35, 50.85, "central Brussels", 50),
+        "window": ("N51E003", 4.89, 52.37, "central Amsterdam"),
+        "shares": ("N51E003", "the Netherlands and Belgium"),
+        "bbox": ("N51E003", (3.3, 50.7, 7.3, 53.6), "the Netherlands"),
+    },
+    "v100/2020": {
+        "point": ("S03E036", 36.82, -1.29, "central Nairobi", 50),
+        "window": ("S03E036", 36.82, -1.29, "central Nairobi"),
+        "shares": ("S03E036", "Nairobi and the Kenyan highlands"),
+        "bbox": ("S03E036", (36.0, -2.0, 38.0, 0.5), "central Kenya"),
+    },
+}
+DEFAULT_PLACES = PLACES["v200/2021"]
 # The root guide's point, looked up in every release at once.
 SHARED_POINT = ("S36W060", -58.38, -34.60, "Buenos Aires")
 
@@ -514,6 +530,8 @@ def examples(rel: Release) -> dict:
     fallback = sorted(rel.tiles)[len(rel.tiles) // 2]
     flon, flat = tile_origin(fallback)
     centre = (flon + 1.5, flat + 1.5)
+    places = PLACES.get(rel.key, DEFAULT_PLACES)
+    POINT, WINDOW, SHARES, BBOX = (places[k] for k in ("point", "window", "shares", "bbox"))
     ex = {}
     if POINT[0] in rel.tiles:
         ex["point"] = {"lon": POINT[1], "lat": POINT[2], "place": POINT[3], "code": POINT[4]}
@@ -546,13 +564,20 @@ def shared_point(rels: list[Release]) -> tuple[float, float, str]:
     lon, lat = tile_origin(tile)
     return lon + 1.5, lat + 1.5, f"the centre of tile {tile}"
 
-def legend_table() -> str:
-    rows = ["| Code | Class | Colour | Definition ([PUM v2.0, Table 3, page 15]"
-            f"({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)) |",
-            "|---:|---|---|---|"]
-    for v, _, t, c, d in CLASSES:
-        rows.append(f"| {v} | {t} | `#{c}` | {d} |")
-    rows.append("| 0 | No data | transparent | Outside the mapped area (tile nodata value). |")
+def legend_table(definitions: bool = True) -> str:
+    """The legend. With definitions (the root README, once), ESA's cited
+    definition of each class; without, codes, names and colours only."""
+    if definitions:
+        rows = ["| Code | Class | Colour | Definition ([PUM v2.0, Table 3, page 15]"
+                f"({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)) |",
+                "|---:|---|---|---|"]
+        rows += [f"| {v} | {t} | `#{c}` | {d} |" for v, _, t, c, d in CLASSES]
+        rows.append("| 0 | No data | transparent | Outside the mapped area (tile nodata "
+                    "value). |")
+    else:
+        rows = ["| Code | Class | Colour |", "|---:|---|---|"]
+        rows += [f"| {v} | {t} | `#{c}` |" for v, _, t, c, d in CLASSES]
+        rows.append("| 0 | No data | transparent |")
     return "\n".join(rows)
 
 
@@ -597,15 +622,11 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
     ]
     if other:
         lines += [
-            "## Do not compare releases as a change map",
-            "",
-            f"ESA's [PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10): \"Since the WorldCover maps for 2020 and 2021 were "
-            "generated with different algorithm versions (v100 and v200, respectively), changes "
-            "between the maps should be treated with caution, as they include both changes in "
-            "real land cover and changes due to the used algorithms ... In fact, most changes "
-            "between both maps are due to changes in the used algorithms.\" The other release "
-            "in this catalog: "
-            + ", ".join(f"[{s.title}](../{s.id}/README.md)" for s in other) + ".",
+            "**Do not difference this map against "
+            + ", ".join(f"[{s.title}](../{s.id}/README.md)" for s in other)
+            + " to find change.** ESA: \"most changes between both maps are due to changes in "
+            f"the used algorithms\" ([PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/"
+            "WorldCover_PUM_V2.0.pdf#page=10)).",
             "",
         ]
     lines += [
@@ -630,11 +651,11 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "",
         "## Legend",
         "",
-        legend_table(),
+        legend_table(definitions=False),
         "",
-        "The colours are ESA's: the colour table in each tile and the QGIS legend in "
-        "ESA's `docs/` folder. The collection's `classification:classes` carries the same "
-        "codes.",
+        "ESA's definition of each class is in the [catalog README](../README.md#legend); the "
+        "codes and colours are the same in every release. The colours are the colour table "
+        "in each tile, and `classification:classes` carries the same codes.",
         "",
         "## Quickstart",
         "",
@@ -650,7 +671,8 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         f"    FROM read_parquet('{items_url(rel)}')",
         f"    WHERE ST_Intersects(geometry, ST_Point({pt['lon']}, {pt['lat']}))  -- {pt['place']}",
         "\"\"\").fetchone()[0]",
-        "with rasterio.open(href) as src:",
+        "# The bucket is public: read it unsigned, whatever AWS profile is set.",
+        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
         f"    code = next(src.sample([({pt['lon']}, {pt['lat']})]))[0]",
         "print(href.rsplit('/', 1)[-1], code)",
         "```",
@@ -726,31 +748,16 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         lines += [f"See ESA's {pum_link}." if not pum else f"See the {pum_link}."]
     lines += [
         "",
-        "Limits of this mirror:",
-        "",
-        "- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, "
-        "rasterio, QGIS and other desktop or server tools can. The overview is hosted here "
-        "with CORS for browsers.",
-        "- The overview is a 1 km mode resample of each tile's internal 1125 px overview, not "
-        "of the 10 m pixels, so an overview pixel need not hold the majority class of the "
-        "10 m pixels under it. Classes that cover small patches, such as built-up and "
-        "mangroves, can shrink or disappear in it. Do not compute areas from it.",
-        "- Only the Map layer is cataloged. The InputQuality layer that the PUM describes is "
-        "not in the bucket for this release (the v200 `inputquality/` folder holds one tile). "
-        "The Sentinel-1 and Sentinel-2 composites in `s3://esa-worldcover-s1` and "
-        "`s3://esa-worldcover-s2` are out of scope.",
+        "Limits of this release in this mirror: only the Map layer is cataloged. "
+        + (f.get("inputquality", "") + " " if f.get("inputquality") else "")
+        + "The [catalog README](../README.md#limits-of-this-mirror) lists the limits every "
+        "release shares (no CORS on ESA's bucket, what the overview is not for).",
         "",
         "## Provenance",
         "",
-        f"Source: `s3://{BUCKET}/{rel.key}/map/` (eu-central-1), listed anonymously. Each "
-        "item's `file:checksum` is the sha256 of one full read of the tile: most of the "
-        "bucket's ETags are multipart (`<md5>-<parts>`), so an ETag is not a digest of the "
-        "file. The geometry and `proj:transform` "
-        "come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per "
-        "tile). The collection's `updated` is the time of the last sync that found a change, "
-        "and `worldcover:source_updated` is the newest LastModified in ESA's listing. A "
-        "weekly job keeps the catalog current; see the "
-        f"[repository]({REPO}#how-this-mirror-stays-current).",
+        f"Source: `s3://{BUCKET}/{rel.key}/map/` (eu-central-1), listed anonymously, last "
+        f"changed upstream {rel.source_updated[:10]}. How the items, checksums and the overview "
+        "are made, and how they stay current: [catalog README](../README.md#how-this-mirror-is-built).",
         "",
         "## License and citation",
         "",
@@ -768,68 +775,52 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
 
 
 def collection_agents(rel: Release, siblings: list[Release]) -> str:
+    """The release's own guide. What every release shares (tile ids, assets,
+    CRS, quirks) is in the root guide, once."""
     url = items_url(rel)
+    f = rel.facts
     other = [s for s in siblings if s.id != rel.id]
     ex = examples(rel)
     km_ew = 0.02 * 111.32 * math.cos(math.radians(ex["window"]["lat"]))
+    size = sum(t["size"] for t in rel.tiles.values())
+    docs = [d for d in f.get("docs", []) if d["key"] in rel.state.get("docs", {})]
+    vrt = next((d for d in docs if d["id"] == "vrt"), None)
     lines = [
         f"# Agent guide: {rel.title}",
         "",
-        "ESA's statements are quoted with their source. The rest describes the tiles as this "
-        "mirror read them, and how this mirror catalogs them.",
+        "Read the [catalog guide](../AGENTS.md) first: it covers the tile ids, the assets, the "
+        "CRS and the quirks every release shares. This guide covers what is particular to "
+        f"the {rel.year} map. ESA's statements are quoted with their source.",
         "",
-        "## Shape of the data",
+        "## This release",
         "",
-        "- One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: "
-        "the latitude and longitude of the tile's south-west corner. It is also "
-        "`worldcover:tile`. The same tile name in another release covers the same area.",
-        "- The tile file is `assets.map.href`, ESA's COG over HTTPS. "
-        "`assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use "
-        "`--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).",
-        "- One band, uint8 class codes (see the README legend or `classification:classes`). "
-        "0 is nodata.",
-        "- Query `items.parquet` (stac-geoparquet, one row per tile) rather than crawling the "
-        "item JSON or the macrotile subcatalogs.",
-        "",
-        "## CRS and what it costs you",
-        "",
-        "- EPSG:4326, pixels of 1/12000 degree. A pixel is about 9.3 m north to south "
-        "everywhere, but its east-west size shrinks with the cosine of latitude (about 4.6 m "
-        "at 60 degrees). A pixel count is not an area: weight each row by its cosine, or "
-        "reproject to an equal-area CRS first.",
-        "- A tile is 36000 x 36000 pixels. Read a window or an overview level, not the whole "
-        "array (1.3 GB per tile as uint8).",
-        "",
-        "## Quirks",
-        "",
-        "- ESA's bucket sends no CORS headers: browser JavaScript cannot fetch the tiles. Use "
-        "`overview.tif`, which this mirror serves with CORS, for web maps.",
-        "- The tiles carry six internal overview levels, down to 562 x 562 pixels. GDAL picks "
-        "the matching level on a decimated read, so a low-resolution read of a whole tile "
-        "does not fetch the full-resolution pixels.",
-        "- Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, "
-        "permanent water bodies.",
-        "- `datetime` is null; `start_datetime` and `end_datetime` span the map year.",
+        f"- {len(rel.tiles):,} tiles, {size / 1e9:.1f} GB, under `s3://{BUCKET}/{rel.key}/map/`. "
+        f"The map year is {rel.year}; the algorithm is {rel.version}"
+        + (f", released {f['released']}." if f.get("released") else "."),
+        "- Join key: the item `id`, ESA's tile name"
+        + (", which names the same 3 x 3 degrees in " + ", ".join(f"`{s.id}`" for s in other)
+           if other else "") + ". The CRS is EPSG:4326 at 1/12000 degree.",
     ]
-    if other:
-        lines.append(
-            "- Do not difference this release against "
-            + ", ".join(f"`{s.id}`" for s in other)
-            + " to find change: the README quotes ESA's warning that most differences come "
-            "from the algorithm.")
+    if f.get("inputquality"):
+        lines.append(f"- {f['inputquality']}")
+    if docs:
+        lines.append("- ESA's files for this release, as collection assets: "
+                     + "; ".join(f"`{d['id']}` ({d['title']})" for d in docs) + ".")
+    cont = f.get("continental_accuracy")
+    if cont:
+        rows = [(r, float(a.split()[0])) for r, a in cont["rows"] if r != "Global"]
+        lo, hi = min(rows, key=lambda x: x[1]), max(rows, key=lambda x: x[1])
+        lines += [
+            "",
+            "## Accuracy at a glance",
+            "",
+            f"Global overall accuracy {f['accuracy']}; by continent from {lo[1]}% ({lo[0]}) "
+            f"to {hi[1]}% ({hi[0]}) ({cont['source']}). The [README](README.md#accuracy) "
+            "has the table and ESA's notes on where the errors are; filter results in the "
+            "weaker regions with care.",
+        ]
+    lines += ["", "## Recipes", ""]
     lines += [
-        "",
-        "## Recipes",
-        "",
-        "Tiles per macrotile, from the index:",
-        "",
-        "```sql",
-        "SELECT \"worldcover:macrotile\" AS macrotile, count(*) AS tiles,",
-        "       round(sum(assets.map.\"file:size\") / 1e9, 1) AS gb",
-        f"FROM read_parquet('{url}')",
-        "GROUP BY 1 ORDER BY 1;",
-        "```",
-        "",
         f"Tiles that intersect a bounding box (here {ex['bbox']['place']}), with their URLs:",
         "",
         "```sql",
@@ -842,14 +833,14 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "```",
         "",
         f"Class shares of tile {ex['shares']['tile']} ({ex['shares']['place']}) from its "
-        "coarsest internal overview, without reading the "
-        "full-resolution pixels:",
+        "coarsest internal overview (562 x 562 pixels), without reading the full-resolution "
+        "pixels. Shares of pixels, not of area:",
         "",
         "```python",
         "import numpy as np, rasterio",
         "from rasterio.enums import Resampling",
         f"href = '{HTTPS}/{ex['shares']['key']}'",
-        "with rasterio.open(href) as src:",
+        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
         "    a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)",
         "codes, counts = np.unique(a[a > 0], return_counts=True)",
         "print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})",
@@ -862,14 +853,29 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "import rasterio",
         "from rasterio.windows import from_bounds",
         f"href = '{HTTPS}/{ex['window']['key']}'",
-        "with rasterio.open(href) as src:",
+        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
         f"    w = from_bounds({', '.join(str(v) for v in ex['window']['bounds'])}, src.transform)",
         "    print(src.read(1, window=w).shape)",
         "```",
-        "",
-        "## Related collections",
-        "",
     ]
+    if vrt:
+        lines += [
+            "",
+            f"ESA's GDAL virtual mosaic (`{vrt['id']}`) reads across tile edges as one raster. "
+            "It names its tiles as `/vsis3/` paths, so GDAL needs anonymous S3 access in the "
+            "bucket's region. This window straddles the equator, the edge between tiles "
+            "S03E036 and N00E036, north of Nairobi:",
+            "",
+            "```python",
+            "import numpy as np, rasterio",
+            "from rasterio.windows import from_bounds",
+            "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1'):",
+            f"    with rasterio.open('{HTTPS}/{vrt['key']}') as src:",
+            "        a = src.read(1, window=from_bounds(36.8, -0.02, 36.84, 0.02, src.transform))",
+            "print(a.shape, np.unique(a).tolist())",
+            "```",
+        ]
+    lines += ["", "## Related collections", ""]
     if other:
         lines += [f"- [`{s.id}`](../{s.id}/AGENTS.md): {s.title}, the same tile grid and "
                   "legend, a different algorithm." for s in other]
@@ -877,10 +883,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "",
         "## Provenance",
         "",
-        "Built by `tools/build_catalog.py` from the anonymous bucket listing and one sha256 "
-        "pass over each tile (`tools/upstream.py`); the overview by `tools/make_overview.py`. "
-        "The state each build used (listing, digests) is published at "
-        f"`{PUBLIC}/sync/{rel.id}.json`.",
+        f"The state this build used (the {rel.key} listing and a sha256 of every tile) is "
+        f"published at `{PUBLIC}/sync/{rel.id}.json`.",
     ]
     return "\n".join(lines)
 
@@ -1014,10 +1018,38 @@ def root_readme(rels: list[Release]) -> str:
         "are mostly algorithm changes, not land cover change; each collection README quotes "
         "the warning. Read the [agent guide](AGENTS.md) before you query.",
         "",
+        "## Legend",
+        "",
+        "The same 11 classes, codes and colours in every release (0 is nodata):",
+        "",
+        legend_table(),
+        "",
         "## License",
         "",
         "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from ESA. Each collection "
         "README gives the attribution and the citation ESA asks for.",
+        "",
+        "## Limits of this mirror",
+        "",
+        "- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, "
+        "rasterio, QGIS and other desktop or server tools can. The overviews are hosted here "
+        "with CORS for browsers.",
+        "- Each overview is a 1 km mode resample of each tile's internal 1125 px overview, "
+        "not of the 10 m pixels, so an overview pixel need not hold the majority class of "
+        "the 10 m pixels under it. Classes that cover small patches, such as built-up and "
+        "mangroves, can shrink or disappear in it. Do not compute areas from it.",
+        "- Only the Map layer is cataloged. The Sentinel-1 and Sentinel-2 composites in "
+        "`s3://esa-worldcover-s1` and `s3://esa-worldcover-s2` are out of scope.",
+        "",
+        "## How this mirror is built",
+        "",
+        "Each release's tiles are listed anonymously from `s3://" + BUCKET + "` "
+        "(eu-central-1). Each item's `file:checksum` is the sha256 of one full read of the "
+        "tile: most of the bucket's ETags are multipart (`<md5>-<parts>`), so an ETag is not "
+        "a digest of the file. The geometry and `proj:transform` come from the tile name and "
+        "ESA's grid (1/12000 degree pixels, 36000 x 36000 per tile). A collection's "
+        "`updated` is the time of the last sync that found a change, and "
+        "`worldcover:source_updated` is the newest LastModified in ESA's listing.",
         "",
         "## Maintenance",
         "",
@@ -1031,7 +1063,6 @@ def root_readme(rels: list[Release]) -> str:
 def root_agents(rels: list[Release]) -> str:
     ids = [r.id for r in rels]
     urls = ",\n    ".join(f"'{items_url(r)}'" for r in rels)
-    latest = rels[-1]
     plon, plat, place = shared_point(rels)
     return "\n".join([
         "# Agent guide: ESA WorldCover 10 m",
@@ -1075,9 +1106,39 @@ def root_agents(rels: list[Release]) -> str:
         "ORDER BY collection;",
         "```",
         "",
-        f"Each collection's [README]({latest.id}/README.md) has a quickstart that reads a "
-        f"pixel, and its [agent guide]({latest.id}/AGENTS.md) the recipes for windows, "
-        "overviews and bounding boxes.",
+        "Tiles per macrotile and the gigabytes they hold, in every release:",
+        "",
+        "```sql",
+        "SELECT collection, \"worldcover:macrotile\" AS macrotile, count(*) AS tiles,",
+        "       round(sum(assets.map.\"file:size\") / 1e9, 1) AS gb",
+        f"FROM read_parquet([\n    {urls}\n])",
+        "GROUP BY 1, 2 ORDER BY 1, 2;",
+        "```",
+        "",
+        "Each collection's README has a quickstart that reads a pixel, and its agent guide "
+        "the recipes for windows, overviews and bounding boxes: "
+        + ", ".join(f"[{r.id}]({r.id}/AGENTS.md)" for r in rels) + ".",
+        "",
+        "## Shape of the data, in every release",
+        "",
+        "- One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: "
+        "the latitude and longitude of the tile's south-west corner.",
+        "- The tile file is `assets.map.href`, ESA's COG over HTTPS. "
+        "`assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use "
+        "`--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).",
+        "- One band, uint8 class codes (see a collection README's legend or "
+        "`classification:classes`). 0 is nodata.",
+        "- A tile is 36000 x 36000 pixels (1.3 GB as uint8). Read a window or an overview "
+        "level: the tiles carry six internal overview levels, down to 562 x 562 pixels, and "
+        "GDAL picks the matching level on a decimated read.",
+        "- `datetime` is null; `start_datetime` and `end_datetime` span the map year.",
+        "",
+        "## CRS and what it costs you",
+        "",
+        "EPSG:4326, pixels of 1/12000 degree. A pixel is about 9.3 m north to south "
+        "everywhere, but its east-west size shrinks with the cosine of latitude (about 4.6 m "
+        "at 60 degrees). A pixel count is not an area: weight each row by its cosine, or "
+        "reproject to an equal-area CRS first.",
         "",
         "## Join keys",
         "",
@@ -1091,10 +1152,10 @@ def root_agents(rels: list[Release]) -> str:
         "- The releases use different algorithms. ESA: \"most changes between both maps are "
         f"due to changes in the used algorithms\" ([PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel "
         "difference between releases is not a change map.",
-        "- EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not "
-        "measuring area.",
         "- ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL "
         "and rasterio can. The overviews here are served with CORS.",
+        "- Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, "
+        "permanent water bodies.",
         "- The overview is a mode resample at about 1 km. Do not measure areas from it.",
         "",
         "## Structure",

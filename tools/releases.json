@@ -143,7 +143,8 @@
       16,
       16
     ],
-    "license_page": 17
+    "license_page": 17,
+    "inputquality": "The bucket has no InputQuality layer for 2020: `v100/2020/` holds only `map/`, `docs/`, the grid files, the VRT and the MosaicJSON."
   },
   "v200/2021": {
     "released": "on 28 October 2022",
@@ -265,6 +266,7 @@
       17,
       18
     ],
-    "license_page": 19
+    "license_page": 19,
+    "inputquality": "The InputQuality layer the PUM describes is not in the bucket: `v200/2021/inputquality/` holds one tile (S51W066)."
   }
 }

@@ -36,7 +36,31 @@ WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.6))  -- Buenos Aires
 ORDER BY collection;
 ```
 
-Each collection's [README](worldcover-2021-v200/README.md) has a quickstart that reads a pixel, and its [agent guide](worldcover-2021-v200/AGENTS.md) the recipes for windows, overviews and bounding boxes.
+Tiles per macrotile and the gigabytes they hold, in every release:
+
+```sql
+SELECT collection, "worldcover:macrotile" AS macrotile, count(*) AS tiles,
+       round(sum(assets.map."file:size") / 1e9, 1) AS gb
+FROM read_parquet([
+    'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet',
+    'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/items.parquet'
+])
+GROUP BY 1, 2 ORDER BY 1, 2;
+```
+
+Each collection's README has a quickstart that reads a pixel, and its agent guide the recipes for windows, overviews and bounding boxes: [worldcover-2020-v100](worldcover-2020-v100/AGENTS.md), [worldcover-2021-v200](worldcover-2021-v200/AGENTS.md).
+
+## Shape of the data, in every release
+
+- One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: the latitude and longitude of the tile's south-west corner.
+- The tile file is `assets.map.href`, ESA's COG over HTTPS. `assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use `--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).
+- One band, uint8 class codes (see a collection README's legend or `classification:classes`). 0 is nodata.
+- A tile is 36000 x 36000 pixels (1.3 GB as uint8). Read a window or an overview level: the tiles carry six internal overview levels, down to 562 x 562 pixels, and GDAL picks the matching level on a decimated read.
+- `datetime` is null; `start_datetime` and `end_datetime` span the map year.
+
+## CRS and what it costs you
+
+EPSG:4326, pixels of 1/12000 degree. A pixel is about 9.3 m north to south everywhere, but its east-west size shrinks with the cosine of latitude (about 4.6 m at 60 degrees). A pixel count is not an area: weight each row by its cosine, or reproject to an equal-area CRS first.
 
 ## Join keys
 
@@ -45,8 +69,8 @@ The item `id` (also `worldcover:tile`) is ESA's tile name, such as `N00E009`. Th
 ## Quirks that produce silently wrong answers
 
 - The releases use different algorithms. ESA: "most changes between both maps are due to changes in the used algorithms" ([PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel difference between releases is not a change map.
-- EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not measuring area.
 - ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL and rasterio can. The overviews here are served with CORS.
+- Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, permanent water bodies.
 - The overview is a mode resample at about 1 km. Do not measure areas from it.
 
 ## Structure

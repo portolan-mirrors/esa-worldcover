@@ -6,9 +6,7 @@ ESA WorldCover is a global land cover map at 10 m resolution, in 11 classes, mad
 
 This mirror catalogs every tile as a STAC item and links it in place: no tile is copied. It adds an item index, a 1 km global overview for maps, and this documentation. Read the [agent guide](AGENTS.md) before you query.
 
-## Do not compare releases as a change map
-
-ESA's [PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10): "Since the WorldCover maps for 2020 and 2021 were generated with different algorithm versions (v100 and v200, respectively), changes between the maps should be treated with caution, as they include both changes in real land cover and changes due to the used algorithms ... In fact, most changes between both maps are due to changes in the used algorithms." The other release in this catalog: [ESA WorldCover 10 m 2020 (v100)](../worldcover-2020-v100/README.md).
+**Do not difference this map against [ESA WorldCover 10 m 2020 (v100)](../worldcover-2020-v100/README.md) to find change.** ESA: "most changes between both maps are due to changes in the used algorithms" ([PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)).
 
 ## What is here
 
@@ -24,22 +22,22 @@ The items sit in 18 subcatalogs, one per ESA macrotile of 60 x 60 degrees (the g
 
 ## Legend
 
-| Code | Class | Colour | Definition ([PUM v2.0, Table 3, page 15](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)) |
-|---:|---|---|---|
-| 10 | Tree cover | `#006400` | Any geographic area dominated by trees with a cover of 10% or more. |
-| 20 | Shrubland | `#ffbb22` | Any geographic area dominated by natural shrubs having a cover of 10% or more. |
-| 30 | Grassland | `#ffff4c` | Any geographic area dominated by natural herbaceous plants with a cover of 10% or more. |
-| 40 | Cropland | `#f096ff` | Land covered with annual cropland that is sowed/planted and harvestable at least once within the 12 months after the sowing/planting date. |
-| 50 | Built-up | `#fa0000` | Land covered by buildings, roads and other man-made structures such as railroads. |
-| 60 | Bare / sparse vegetation | `#b4b4b4` | Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover during any time of the year. |
-| 70 | Snow and ice | `#f0f0f0` | Any geographic area covered by snow or glaciers persistently. |
-| 80 | Permanent water bodies | `#0064c8` | Any geographic area covered for most of the year (more than 9 months) by water bodies: lakes, reservoirs, and rivers. |
-| 90 | Herbaceous wetland | `#0096a0` | Land dominated by natural herbaceous vegetation (cover of 10% or more) that is permanently or regularly flooded by fresh, brackish or salt water. |
-| 95 | Mangroves | `#00cf75` | Taxonomically diverse, salt-tolerant tree and other plant species which thrive in intertidal zones of sheltered tropical shores, "overwash" islands, and estuaries. |
-| 100 | Moss and lichen | `#fae6a0` | Land covered with lichens and/or mosses. |
-| 0 | No data | transparent | Outside the mapped area (tile nodata value). |
+| Code | Class | Colour |
+|---:|---|---|
+| 10 | Tree cover | `#006400` |
+| 20 | Shrubland | `#ffbb22` |
+| 30 | Grassland | `#ffff4c` |
+| 40 | Cropland | `#f096ff` |
+| 50 | Built-up | `#fa0000` |
+| 60 | Bare / sparse vegetation | `#b4b4b4` |
+| 70 | Snow and ice | `#f0f0f0` |
+| 80 | Permanent water bodies | `#0064c8` |
+| 90 | Herbaceous wetland | `#0096a0` |
+| 95 | Mangroves | `#00cf75` |
+| 100 | Moss and lichen | `#fae6a0` |
+| 0 | No data | transparent |
 
-The colours are ESA's: the colour table in each tile and the QGIS legend in ESA's `docs/` folder. The collection's `classification:classes` carries the same codes.
+ESA's definition of each class is in the [catalog README](../README.md#legend); the codes and colours are the same in every release. The colours are the colour table in each tile, and `classification:classes` carries the same codes.
 
 ## Quickstart
 
@@ -54,7 +52,8 @@ href = con.execute("""
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/items.parquet')
     WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- central Brussels
 """).fetchone()[0]
-with rasterio.open(href) as src:
+# The bucket is public: read it unsigned, whatever AWS profile is set.
+with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     code = next(src.sample([(4.35, 50.85)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```
@@ -109,15 +108,11 @@ ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-centra
 - Water on glaciers/ice sheets/mountain shadows (e.g. 73.28°W, 49.89°S): Some areas in the ablation zone of glaciers & mountain shadows are sometimes misclassified as water bodies. ([Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17))
 - Agriculture vs wetland confusion (e.g. 56.73°W, 27.28°S): Due to the high spectral similarity between (irrigated) agriculture and herbaceous wetland, sometimes misclassifications happen between those classes ([Product User Manual, page 18](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=18))
 
-Limits of this mirror:
-
-- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, rasterio, QGIS and other desktop or server tools can. The overview is hosted here with CORS for browsers.
-- The overview is a 1 km mode resample of each tile's internal 1125 px overview, not of the 10 m pixels, so an overview pixel need not hold the majority class of the 10 m pixels under it. Classes that cover small patches, such as built-up and mangroves, can shrink or disappear in it. Do not compute areas from it.
-- Only the Map layer is cataloged. The InputQuality layer that the PUM describes is not in the bucket for this release (the v200 `inputquality/` folder holds one tile). The Sentinel-1 and Sentinel-2 composites in `s3://esa-worldcover-s1` and `s3://esa-worldcover-s2` are out of scope.
+Limits of this release in this mirror: only the Map layer is cataloged. The InputQuality layer the PUM describes is not in the bucket: `v200/2021/inputquality/` holds one tile (S51W066). The [catalog README](../README.md#limits-of-this-mirror) lists the limits every release shares (no CORS on ESA's bucket, what the overview is not for).
 
 ## Provenance
 
-Source: `s3://esa-worldcover/v200/2021/map/` (eu-central-1), listed anonymously. Each item's `file:checksum` is the sha256 of one full read of the tile: most of the bucket's ETags are multipart (`<md5>-<parts>`), so an ETag is not a digest of the file. The geometry and `proj:transform` come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per tile). The collection's `updated` is the time of the last sync that found a change, and `worldcover:source_updated` is the newest LastModified in ESA's listing. A weekly job keeps the catalog current; see the [repository](https://github.com/portolan-mirrors/esa-worldcover#how-this-mirror-stays-current).
+Source: `s3://esa-worldcover/v200/2021/map/` (eu-central-1), listed anonymously, last changed upstream 2022-10-26. How the items, checksums and the overview are made, and how they stay current: [catalog README](../README.md#how-this-mirror-is-built).
 
 ## License and citation
 
