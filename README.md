@@ -21,9 +21,9 @@ sha256. No tile is copied. Each collection also has:
 
 - `items.parquet`: the stac-geoparquet index of its items;
 - `overview.tif`: a 1/120 degree (about 1 km) global overview COG, built from
-  the tiles' own internal overviews with mode resampling, with ESA's colour
-  table. It is about 30 MB per release, and it is served with CORS, which ESA's
-  bucket is not;
+  the tiles' own internal overviews with mode resampling, written as 8-bit
+  RGBA in ESA's colours (alpha 0 for nodata). It is about 45 MB per release,
+  and it is served with CORS, which ESA's bucket is not;
 - the class legend (`classification:classes`), a MapLibre style, a thumbnail,
   the citation (`sci:doi`, `sci:citation`, `cite-as`), and ESA's manuals linked
   in place.

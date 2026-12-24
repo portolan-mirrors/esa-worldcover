@@ -244,11 +244,9 @@ def item_for(rel: Release, tile: str, macro: str, blk: str) -> dict:
         "alternate": {"s3": {"href": f"s3://{BUCKET}/{meta['key']}",
                              "alternate:name": "S3 (anonymous, eu-central-1)"}},
         "data_type": "uint8",
+        "nodata": 0,
         "raster:sampling": "area",
-        "bands": [{"name": n, "description": d} for n, d in (
-            ("red", "Red of the class colour"), ("green", "Green of the class colour"),
-            ("blue", "Blue of the class colour"),
-            ("alpha", "255 where the map has a class, 0 where it has no data"))],
+        "classification:classes": classification_classes(),
     }
     depth = "../../../../"
     return {
@@ -462,7 +460,7 @@ def style_for(rel: Release) -> dict:
         "name": f"{rel.title}: land cover classes",
         "metadata": {"portolan:description": (
             "Land cover classes from the global overview COG, in the colours of ESA's legend "
-            "(embedded in the COG's colour table). Nodata is transparent. Needs "
+            "(the overview's RGBA pixels). Nodata is transparent. Needs "
             "maplibre-cog-protocol for cog:// sources.")},
         "sources": {
             "basemap": {"type": "raster", "tileSize": 256,

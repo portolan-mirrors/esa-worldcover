@@ -65,9 +65,9 @@ def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out:
     lut = np.zeros((256, 4), np.uint8)
     for code, rgba in colormap.items():
         lut[code] = rgba
-    lut[0] = 0  # nodata: transparent
+    lut[0] = 0              # nodata: transparent
+    lut[1:, 3] = 255        # every class opaque, whatever alpha the table holds
     rgba = np.moveaxis(lut[grid], -1, 0)
-    rgba[3] = np.where(grid > 0, 255, 0)
     out.parent.mkdir(parents=True, exist_ok=True)
     profile = {
         "driver": "COG", "width": grid.shape[1], "height": grid.shape[0], "count": 4,
@@ -81,13 +81,37 @@ def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out:
                            ColorInterp.alpha]
         dst.write(rgba)
         dst.update_tags(**tags)
-        for band in range(4):
-            data = rgba[band].astype(np.float64)
-            dst.update_tags(band + 1, STATISTICS_MINIMUM=f"{data.min():g}",
-                            STATISTICS_MAXIMUM=f"{data.max():g}",
-                            STATISTICS_MEAN=f"{data.mean():.6f}",
-                            STATISTICS_STDDEV=f"{data.std():.6f}",
-                            STATISTICS_VALID_PERCENT="100")
+        for band, stats in enumerate(rgba_statistics(grid, lut), start=1):
+            dst.update_tags(band, **stats)
+
+
+def rgba_statistics(grid: np.ndarray, lut: np.ndarray) -> list[dict]:
+    """GDAL STATISTICS_* metadata of each RGBA band, from a class histogram.
+
+    Red, green and blue are counted over the mapped pixels only (alpha 255),
+    as GDAL does for a band with a mask; the alpha band over every pixel. The
+    histogram keeps memory to 256 counts instead of full-grid float copies.
+    """
+    counts = np.bincount(grid.ravel(), minlength=256).astype(np.float64)
+    total = counts.sum()
+    valid = counts.copy()
+    valid[0] = 0
+    out = []
+    for band in range(4):
+        weights = counts if band == 3 else valid
+        values = lut[:, band].astype(np.float64)
+        n = weights.sum()
+        present = weights > 0
+        mean = float((weights * values).sum() / n) if n else 0.0
+        std = float(np.sqrt((weights * (values - mean) ** 2).sum() / n)) if n else 0.0
+        out.append({
+            "STATISTICS_MINIMUM": f"{values[present].min():g}" if n else "0",
+            "STATISTICS_MAXIMUM": f"{values[present].max():g}" if n else "0",
+            "STATISTICS_MEAN": f"{mean:.6f}",
+            "STATISTICS_STDDEV": f"{std:.6f}",
+            "STATISTICS_VALID_PERCENT": f"{100 * n / total:.4f}" if total else "0",
+        })
+    return out
 
 
 def build(state: Path, out: Path) -> dict:

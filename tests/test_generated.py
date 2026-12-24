@@ -68,6 +68,10 @@ for href in children:
         item_ids.append(item["id"])
         if item["id"] != path.stem:
             failures.append(f"{cid}: {path.name} holds the item {item['id']}")
+        m = item["assets"]["map"]
+        # ESA's tiles are one band of class codes: the map asset must say so.
+        if m.get("nodata") != 0 or not m.get("classification:classes") or "bands" in m:
+            failures.append(f"{cid}: {path.stem} map asset lost its nodata or classes")
         checksum = item["assets"]["map"].get("file:checksum")
         if not digests.get(path.stem) or checksum != "1220" + digests[path.stem]:
             failures.append(f"{cid}: {path.stem} map checksum is not the state's sha256")

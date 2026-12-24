@@ -482,8 +482,8 @@
       ],
       "title": "Item index (stac-geoparquet)",
       "description": "Every item of this collection, one row per tile. Query this rather than crawling the item JSON.",
-      "file:size": 242328,
-      "file:checksum": "1220064b93e2ad04fa3fca31114542e53be642a25ed899e6d1e31a2486e42ee6281a"
+      "file:size": 245429,
+      "file:checksum": "122043c97c84c2a1fb7567b6ce267338e0355428c12535a52dbd9698d3ef43eec5c3"
     },
     "overview": {
       "href": "./overview.tif",
@@ -494,8 +494,8 @@
       ],
       "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
       "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's colours (alpha 0 where there is no data). A picture for maps of large areas and for browsers: unlike the tiles, it is served with CORS. Its pixels are colours, not class codes: use the tiles for analysis. Built by `tools/make_overview.py`.",
-      "file:size": 44665022,
-      "file:checksum": "12200dded7ba358b6f67873bb9d72025ccebc450cbe5ae2bffd0f013460821a0deb3",
+      "file:size": 44665044,
+      "file:checksum": "122069c5b490f31b4edb2d6919100d3a4e0c77cd5a49f83d4d17e40f302c3670481f",
       "start_datetime": "2021-01-01T00:00:00Z",
       "end_datetime": "2021-12-31T23:59:59Z",
       "proj:code": "EPSG:4326",
@@ -541,8 +541,8 @@
       ],
       "title": "Land cover classes in ESA's colours",
       "description": "MapLibre style over the global overview COG (cog:// protocol), in the colours of ESA's legend; nodata is transparent.",
-      "file:size": 1228,
-      "file:checksum": "12209b5ec1f879e6ca690f4887f563914a0fbc2e8d7252c0b46816d66873c25fa93d"
+      "file:size": 1220,
+      "file:checksum": "1220be56ae89eab937691de84e76dbfc1810b097709799d49762f8bac492aa67b220"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

@@ -1,8 +1,9 @@
 """Render a framed 3:2 PNG thumbnail of one release's overview.
 
 The frame is a region at 1024 x 683 px in Web Mercator, over the Esri World
-Light Gray canvas, coloured with the overview's own colour table (ESA's
-legend) and nearest-neighbour resampling. Nodata (0) is transparent. Each
+Light Gray canvas, from the RGBA overview (ESA's colours) with
+nearest-neighbour resampling. Where the overview's alpha is 0 (no data), the
+basemap shows. Each
 release has its own region (build_catalog.THUMB_FRAMES), so sibling cards
 differ. The render fails when less than a fifth of the frame is coloured.
 

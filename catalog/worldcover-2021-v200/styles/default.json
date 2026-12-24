@@ -2,7 +2,7 @@
   "version": 8,
   "name": "ESA WorldCover 10 m 2021 (v200): land cover classes",
   "metadata": {
-    "portolan:description": "Land cover classes from the global overview COG, in the colours of ESA's legend (embedded in the COG's colour table). Nodata is transparent. Needs maplibre-cog-protocol for cog:// sources."
+    "portolan:description": "Land cover classes from the global overview COG, in the colours of ESA's legend (the overview's RGBA pixels). Nodata is transparent. Needs maplibre-cog-protocol for cog:// sources."
   },
   "sources": {
     "basemap": {
