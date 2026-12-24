@@ -1,0 +1,1007 @@
+"""Generate the whole catalog tree from the release states.
+
+Inputs, all small and all reproducible:
+
+* ``work/state/<collection>.json``: one per release, from tools/upstream.py
+  (tile listing, sha256 of each tile and doc, the overview's size and digest).
+  ``--from-published`` downloads them from the bucket's ``sync/`` folder first.
+* ``tools/releases.json``: citation, accuracy and limitations per release,
+  quoted from ESA's manuals.
+* ``catalog/<collection>/thumbnail.png`` when tools/make_thumbnail.py has
+  rendered it.
+
+Outputs under ``catalog/``: the root catalog, one collection per release, one
+subcatalog per ESA 60 x 60 degree macrotile, one item per tile, each
+collection's ``items.parquet`` (stac-geoparquet), README.md, AGENTS.md and
+style. Item JSON, subcatalogs and parquet are git-ignored: they are generated
+here and published, never committed. Running it twice gives identical bytes.
+
+    python tools/build_catalog.py               # from work/state
+    python tools/build_catalog.py --from-published
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from upstream import BUCKET, HTTPS, TILE_RE, write_json  # noqa: E402
+
+CATALOG = ROOT / "catalog"
+STATE = ROOT / "work" / "state"
+PUBLIC = "https://data.source.coop/portolan-mirrors/esa-worldcover"
+REPO = "https://github.com/portolan-mirrors/esa-worldcover"
+HOSTING = "https://source.coop/portolan-mirrors/esa-worldcover"
+BROWSER = "https://browser.portolan-sdi.org/#/external/"
+AWS_REGISTRY = "https://registry.opendata.aws/esa-worldcover-vito/"
+DATA_ACCESS = "https://esa-worldcover.org/en/data-access"
+LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+CONTACT = "nissim@radiant.earth"
+PORTOLAN_SCHEMA = "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
+EXT = {
+    "classification": "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "file": "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "proj": "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "raster": "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "alternate": "https://stac-extensions.github.io/alternate-assets/v1.2.0/schema.json",
+    "sci": "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "item_assets": "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json",
+    "contacts": "https://stac-extensions.github.io/contacts/v1.0.0/schema.json",
+}
+COG = "image/tiff; application=geotiff; profile=cloud-optimized"
+TILE_PX = 36000
+RECIPE_TILE = "N51E003"  # used by the AGENTS.md recipes; covers Amsterdam
+PIXEL = 1 / 12000
+
+# The Map legend. Codes, names and RGB colours are the PUM's Table 3 (they
+# match the colour table in every tile and ESA's QML legend); each
+# definition is the first sentence of the PUM's definition of the class.
+CLASSES = [
+    (10, "tree_cover", "Tree cover", "006400",
+     "Any geographic area dominated by trees with a cover of 10% or more."),
+    (20, "shrubland", "Shrubland", "ffbb22",
+     "Any geographic area dominated by natural shrubs having a cover of 10% or more."),
+    (30, "grassland", "Grassland", "ffff4c",
+     "Any geographic area dominated by natural herbaceous plants with a cover of 10% or more."),
+    (40, "cropland", "Cropland", "f096ff",
+     "Land covered with annual cropland that is sowed/planted and harvestable at least once "
+     "within the 12 months after the sowing/planting date."),
+    (50, "built_up", "Built-up", "fa0000",
+     "Land covered by buildings, roads and other man-made structures such as railroads."),
+    (60, "bare_sparse_vegetation", "Bare / sparse vegetation", "b4b4b4",
+     "Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover "
+     "during any time of the year."),
+    (70, "snow_and_ice", "Snow and ice", "f0f0f0",
+     "Any geographic area covered by snow or glaciers persistently."),
+    (80, "permanent_water_bodies", "Permanent water bodies", "0064c8",
+     "Any geographic area covered for most of the year (more than 9 months) by water bodies: "
+     "lakes, reservoirs, and rivers."),
+    (90, "herbaceous_wetland", "Herbaceous wetland", "0096a0",
+     "Land dominated by natural herbaceous vegetation (cover of 10% or more) that is "
+     "permanently or regularly flooded by fresh, brackish or salt water."),
+    (95, "mangroves", "Mangroves", "00cf75",
+     "Taxonomically diverse, salt-tolerant tree and other plant species which thrive in "
+     "intertidal zones of sheltered tropical shores, \"overwash\" islands, and estuaries."),
+    (100, "moss_and_lichen", "Moss and lichen", "fae6a0",
+     "Land covered with lichens and/or mosses."),
+]
+NODATA_CLASS = {"value": 0, "name": "no_data", "title": "No data", "nodata": True,
+                "description": "Outside the mapped area. The tiles declare 0 as nodata, and "
+                               "their colour table makes it transparent."}
+
+
+def classification_classes(with_nodata: bool = True) -> list[dict]:
+    out = [{"value": v, "name": n, "title": t, "color_hint": c.upper(), "description": d}
+           for v, n, t, c, d in CLASSES]
+    return out + [dict(NODATA_CLASS)] if with_nodata else out
+
+
+# ---------------------------------------------------------------- helpers
+
+def coll_id(release: str) -> str:
+    version, year = release.split("/")
+    return f"worldcover-{year}-{version}"
+
+
+def multihash(sha256_hex: str) -> str:
+    return "1220" + sha256_hex
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def browser(rel_json: str) -> str:
+    return BROWSER + f"{PUBLIC}/{rel_json}".removeprefix("https://")
+
+
+def nav_links(rel_json: str) -> list[dict]:
+    return [
+        {"rel": "alternate", "href": browser(rel_json), "type": "text/html",
+         "title": "Open in the data browser"},
+        {"rel": "vcs", "href": REPO, "type": "text/html", "title": "Source repository"},
+        {"rel": "issues", "href": f"{REPO}/issues", "type": "text/html",
+         "title": "Report a problem"},
+        {"rel": "about", "href": HOSTING, "type": "text/html",
+         "title": "Hosting repository on Source Cooperative"},
+    ]
+
+
+def nav_line(rel_json: str) -> str:
+    return (f"[Open in data browser]({browser(rel_json)}) · [Source repository]({REPO}) · "
+            f"[Report a problem]({REPO}/issues) · [Hosting repository]({HOSTING})")
+
+
+def doc_links(readme: str = "README", agents: str = "Agent guide") -> list[dict]:
+    return [
+        {"rel": "describedby", "href": "./README.md", "type": "text/markdown", "title": readme},
+        {"rel": "agents", "href": "./AGENTS.md", "type": "text/markdown", "title": agents},
+    ]
+
+
+def tile_origin(tile: str) -> tuple[int, int]:
+    lat = int(tile[1:3]) * (1 if tile[0] == "N" else -1)
+    lon = int(tile[4:7]) * (1 if tile[3] == "E" else -1)
+    return lon, lat
+
+
+def macrotile(tile: str) -> str:
+    """ESA's 60 x 60 degree macrotile name for a 3 x 3 degree tile.
+
+    The names follow the bulk zips in v200/2021/macrotiles/: latitude bands
+    S90 (90S-30S), S30 (30S-30N), N30 (30N-90N), and longitude blocks of 60
+    degrees from 180W, each named by its south-west corner.
+    """
+    lon, lat = tile_origin(tile)
+    band = -90 + ((lat + 90) // 60) * 60
+    block = -180 + ((lon + 180) // 60) * 60
+    ns = f"N{band:02d}" if band >= 0 else f"S{-band:02d}"
+    ew = f"E{block:03d}" if block >= 0 else f"W{-block:03d}"
+    return ns + ew
+
+
+def fmt_int(n: int) -> str:
+    return f"{n:,}"
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text.rstrip() + "\n")
+
+
+def dump(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+# ---------------------------------------------------------------- release facts
+
+class Release:
+    def __init__(self, state: dict, facts: dict):
+        self.key = state["release"]
+        self.version, year = self.key.split("/")
+        self.year = int(year)
+        self.id = coll_id(self.key)
+        self.state = state
+        self.facts = facts
+        self.known = bool(facts)
+        self.tiles = {}
+        for key, meta in state["tiles"].items():
+            m = TILE_RE.match(key.rsplit("/", 1)[-1])
+            self.tiles[m.group("tile")] = dict(meta, key=key)
+        self.synced = state["synced"]
+        self.source_updated = max(t["last_modified"] for t in self.tiles.values())
+        self.start = f"{self.year}-01-01T00:00:00Z"
+        self.end = f"{self.year}-12-31T23:59:59Z"
+        lons = [tile_origin(t)[0] for t in self.tiles]
+        lats = [tile_origin(t)[1] for t in self.tiles]
+        self.bbox = [min(lons), min(lats), max(lons) + 3, max(lats) + 3]
+        self.title = f"ESA WorldCover 10 m {self.year} ({self.version})"
+        self.macros = sorted({macrotile(t) for t in self.tiles},
+                             key=lambda m: (-int(m[1:3]) * (1 if m[0] == "N" else -1), m))
+        self.total_bytes = sum(t["size"] for t in self.tiles.values())
+
+    @property
+    def attribution(self) -> str:
+        return (f"© ESA WorldCover project {self.year} / Contains modified Copernicus "
+                f"Sentinel data ({self.year}) processed by ESA WorldCover consortium")
+
+
+# ---------------------------------------------------------------- items
+
+def item_for(rel: Release, tile: str, macro: str, blk: str) -> dict:
+    meta = rel.tiles[tile]
+    lon, lat = tile_origin(tile)
+    west, south, east, north = lon, lat, lon + 3, lat + 3
+    href = f"{HTTPS}/{meta['key']}"
+    asset = {
+        "href": href,
+        "type": COG,
+        "roles": ["data"],
+        "title": f"Land cover map, tile {tile} (ESA COG, linked in place)",
+        "description": (f"ESA's WorldCover {rel.year} {rel.version} map of tile {tile}: one band "
+                        "of land cover class codes at 1/12000 degree, 36000 x 36000 pixels, in "
+                        "ESA's bucket. The class codes are in classification:classes; 0 is "
+                        "nodata."),
+        "file:size": meta["size"],
+        "file:checksum": multihash(meta["sha256"]),
+        "alternate:name": "HTTPS",
+        "alternate": {"s3": {"href": f"s3://{BUCKET}/{meta['key']}",
+                             "alternate:name": "S3 (anonymous, eu-central-1)"}},
+        "data_type": "uint8",
+        "nodata": 0,
+        "raster:sampling": "area",
+        "classification:classes": classification_classes(),
+    }
+    depth = "../../../../"
+    return {
+        "type": "Feature",
+        "stac_version": "1.1.0",
+        "stac_extensions": [PORTOLAN_SCHEMA, EXT["proj"], EXT["file"], EXT["raster"],
+                            EXT["classification"], EXT["alternate"]],
+        "id": tile,
+        "collection": rel.id,
+        "bbox": [west, south, east, north],
+        "geometry": {"type": "Polygon", "coordinates": [[
+            [west, south], [east, south], [east, north], [west, north], [west, south]]]},
+        "properties": {
+            "title": f"WorldCover {rel.year} {rel.version}, tile {tile}",
+            "datetime": None,
+            "start_datetime": rel.start,
+            "end_datetime": rel.end,
+            "proj:code": "EPSG:4326",
+            "proj:shape": [TILE_PX, TILE_PX],
+            "proj:transform": [PIXEL, 0, west, 0, -PIXEL, north],
+            "worldcover:tile": tile,
+            "worldcover:macrotile": macro,
+            "worldcover:version": rel.version,
+            "worldcover:source_updated": meta["last_modified"],
+        },
+        "links": [
+            {"rel": "root", "href": depth + "catalog.json", "type": "application/json",
+             "title": "ESA WorldCover"},
+            {"rel": "parent", "href": "../catalog.json", "type": "application/json",
+             "title": f"Block {blk}"},
+            {"rel": "collection", "href": "../../../collection.json", "type": "application/json",
+             "title": rel.title},
+            {"rel": "license", "href": LICENSE_URL, "type": "text/html",
+             "title": "Creative Commons Attribution 4.0 International"},
+        ],
+        "assets": {"map": asset},
+    }
+
+
+# ---------------------------------------------------------------- collection
+
+def overview_asset(rel: Release) -> dict | None:
+    ov = rel.state.get("overview")
+    if not ov:
+        return None
+    w, s, e, n = ov["bbox"]
+    h, wd = ov["shape"]
+    return {
+        "href": "./overview.tif",
+        "type": COG,
+        "roles": ["overview", "visual"],
+        "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
+        "description": (
+            "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own "
+            "internal overviews, and mosaicked into one grid with the upstream colour table. "
+            "For maps of large areas and for browsers: unlike the tiles, it is served with "
+            "CORS. Use the tiles for analysis. Built by `tools/make_overview.py`."),
+        "file:size": ov["size"],
+        "file:checksum": multihash(ov["sha256"]),
+        "start_datetime": rel.start,
+        "end_datetime": rel.end,
+        "proj:code": "EPSG:4326",
+        "proj:shape": [h, wd],
+        "proj:transform": [(e - w) / wd, 0, w, 0, -(n - s) / h, n],
+        "data_type": "uint8",
+        "nodata": 0,
+        "raster:sampling": "area",
+        "classification:classes": classification_classes(),
+    }
+
+
+def collection_for(rel: Release, siblings: list[Release], thumb: Path) -> dict:
+    f = rel.facts
+    desc = (
+        f"The [ESA WorldCover]({AWS_REGISTRY}) 10 m global land cover map for {rel.year}, "
+        f"made with algorithm {rel.version} from Sentinel-1 and Sentinel-2 data, in 11 classes. "
+        f"One item per 3 x 3 degree tile, grouped in ESA's 60 x 60 degree macrotiles. "
+        "Each item links ESA's cloud-optimized GeoTIFF in place in the public "
+        f"`s3://{BUCKET}` bucket; nothing is copied. `items.parquet` indexes every tile, and "
+        "`overview.tif` is a 1 km global overview for maps. Read the "
+        "[agent guide](AGENTS.md) before you query.")
+    if len(siblings) > 1:
+        desc += (" ESA warns that maps made with different algorithm versions are not a "
+                 "change product; see the README.")
+    assets = {
+        "items": {
+            "href": "./items.parquet",
+            "type": "application/vnd.apache.parquet",
+            "roles": ["collection-mirror"],
+            "title": "Item index (stac-geoparquet)",
+            "description": "Every item of this collection, one row per tile. Query this "
+                           "rather than crawling the item JSON.",
+        },
+    }
+    ov = overview_asset(rel)
+    if ov:
+        assets["overview"] = ov
+    assets["style"] = {
+        "href": "./styles/default.json",
+        "type": "application/vnd.mapbox.style+json",
+        "roles": ["style", "default"],
+        "title": "Land cover classes in ESA's colours",
+        "description": "MapLibre style over the global overview COG (cog:// protocol), "
+                       "in the colours of ESA's legend; nodata is transparent.",
+    }
+    if thumb.exists():
+        assets["thumbnail"] = {
+            "href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
+            "title": "Thumbnail",
+            "description": f"{THUMB_FRAMES.get(rel.year, THUMB_DEFAULT)[3]}: the global "
+                           "overview over Esri World Light Gray. Rendered by "
+                           "tools/make_thumbnail.py.",
+            "file:size": thumb.stat().st_size,
+            "file:checksum": multihash(sha256_file(thumb)),
+        }
+    for doc in f.get("docs", []):
+        meta = rel.state.get("docs", {}).get(doc["key"])
+        if not meta:
+            continue
+        assets[doc["id"]] = {
+            "href": f"{HTTPS}/{doc['key']}", "type": doc["type"], "roles": doc["roles"],
+            "title": doc["title"], "description": doc["description"],
+            "file:size": meta["size"],
+            "file:checksum": multihash(meta["sha256"]),
+        }
+    links = [
+        {"rel": "root", "href": "../catalog.json", "type": "application/json",
+         "title": "ESA WorldCover"},
+        {"rel": "parent", "href": "../catalog.json", "type": "application/json",
+         "title": "ESA WorldCover"},
+        *doc_links("Collection README", "Collection agent guide"),
+        {"rel": "license", "href": LICENSE_URL, "type": "text/html",
+         "title": "Creative Commons Attribution 4.0 International"},
+        {"rel": "via", "href": AWS_REGISTRY, "type": "text/html",
+         "title": "ESA WorldCover on the Registry of Open Data on AWS"},
+        {"rel": "via", "href": f"{HTTPS}/{rel.key}/map/", "type": "text/html",
+         "title": f"The {rel.key}/map/ folder in the s3://{BUCKET} bucket"},
+    ]
+    if f.get("doi"):
+        links.append({"rel": "cite-as", "href": f"https://doi.org/{f['doi']}",
+                      "type": "text/html", "title": f"{rel.title} on Zenodo"})
+    for m in rel.macros:
+        n = sum(1 for t in rel.tiles if macrotile(t) == m)
+        links.append({"rel": "child", "href": f"./{m.lower()}/catalog.json",
+                      "type": "application/json", "title": f"Macrotile {m} ({n} tiles)"})
+    for s in siblings:
+        if s.id != rel.id:
+            links.append({"rel": "related", "href": f"../{s.id}/collection.json",
+                          "type": "application/json",
+                          "title": f"{s.title}, a different algorithm version"})
+    links += nav_links(f"{rel.id}/collection.json")
+    coll = {
+        "type": "Collection",
+        "stac_version": "1.1.0",
+        "stac_extensions": [PORTOLAN_SCHEMA, EXT["item_assets"], EXT["classification"],
+                            EXT["file"], EXT["proj"], EXT["raster"], EXT["sci"],
+                            EXT["contacts"]],
+        "id": rel.id,
+        "title": rel.title,
+        "description": desc,
+        "keywords": ["land cover", "land use", "WorldCover", "ESA", "Sentinel-1",
+                     "Sentinel-2", "Copernicus", "10 m", "global", str(rel.year), rel.version,
+                     "AWS Open Data"],
+        "license": "CC-BY-4.0",
+        "providers": [
+            {"name": "European Space Agency (ESA)", "roles": ["licensor"],
+             "url": "https://esa-worldcover.org",
+             "description": "Funded the WorldCover project, part of ESA's 5th Earth "
+                            "Observation Envelope Programme (EOEP-5), and licenses the maps."},
+            {"name": "ESA WorldCover consortium, led by VITO", "roles": ["producer", "processor"],
+             "url": "https://vito.be",
+             "description": "Produced and validated the maps, and manages the "
+                            "s3://esa-worldcover bucket on AWS."},
+            {"name": "Portolan Mirrors", "roles": ["host"], "url": HOSTING, "email": CONTACT,
+             "description": "Maintains this mirror's STAC items, item index, overview and "
+                            "documentation. The tiles stay in ESA's bucket."},
+        ],
+        "contacts": [{"name": "Portolan Mirrors", "organization": "Portolan Mirrors",
+                      "roles": ["maintainer"], "emails": [{"value": CONTACT}]}],
+        "extent": {"spatial": {"bbox": [rel.bbox]},
+                   "temporal": {"interval": [[rel.start, rel.end]]}},
+        "updated": rel.synced,
+        "worldcover:source_updated": rel.source_updated,
+        "worldcover:version": rel.version,
+        "summaries": {
+            "worldcover:version": [rel.version],
+            "proj:code": ["EPSG:4326"],
+            "classification:classes": classification_classes(),
+        },
+        "item_assets": {"map": {
+            "type": COG, "roles": ["data"], "title": "Land cover map (ESA COG, linked in place)",
+            "data_type": "uint8", "nodata": 0,
+            "classification:classes": classification_classes()}},
+        "links": links,
+        "assets": assets,
+    }
+    if f.get("doi"):
+        coll["sci:doi"] = f["doi"]
+        coll["sci:citation"] = f["citation"]
+    return coll
+
+
+def style_for(rel: Release) -> dict:
+    return {
+        "version": 8,
+        "name": f"{rel.title}: land cover classes",
+        "metadata": {"portolan:description": (
+            "Land cover classes from the global overview COG, in the colours of ESA's legend "
+            "(embedded in the COG's colour table). Nodata is transparent. Needs "
+            "maplibre-cog-protocol for cog:// sources.")},
+        "sources": {
+            "basemap": {"type": "raster", "tileSize": 256,
+                        "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
+                        "tiles": ["https://services.arcgisonline.com/ArcGIS/rest/services/"
+                                  "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"]},
+            "worldcover": {"type": "raster", "tileSize": 256,
+                           "url": f"cog://{PUBLIC}/{rel.id}/overview.tif",
+                           "attribution": rel.attribution},
+        },
+        "layers": [
+            {"id": "basemap", "type": "raster", "source": "basemap"},
+            {"id": "worldcover", "type": "raster", "source": "worldcover",
+             "paint": {"raster-resampling": "nearest"}},
+        ],
+    }
+
+
+# Thumbnail frames: (centre lon, centre lat, width in degrees of longitude, place).
+# Different places per release, so sibling cards differ.
+THUMB_FRAMES = {
+    2020: (89.6, 23.2, 6.5, "The Ganges delta and the Sundarbans, Bangladesh and India"),
+    2021: (104.5, 12.5, 9.0, "Cambodia and the Mekong, with Tonle Sap"),
+}
+THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
+
+
+# ---------------------------------------------------------------- docs
+
+def legend_table() -> str:
+    rows = ["| Code | Class | Colour | Definition (PUM v2.0, Table 3) |",
+            "|---:|---|---|---|"]
+    for v, _, t, c, d in CLASSES:
+        rows.append(f"| {v} | {t} | `#{c}` | {d} |")
+    rows.append("| 0 | No data | transparent | Outside the mapped area (tile nodata value). |")
+    return "\n".join(rows)
+
+
+def items_url(rel: Release) -> str:
+    return f"{PUBLIC}/{rel.id}/items.parquet"
+
+
+def collection_readme(rel: Release, siblings: list[Release]) -> str:
+    f = rel.facts
+    n = len(rel.tiles)
+    other = [s for s in siblings if s.id != rel.id]
+    pum = next((d for d in f.get("docs", []) if d["id"] == "pum"), None)
+    pum_link = f"[Product User Manual]({HTTPS}/{pum['key']})" if pum else \
+        f"Product User Manual (see [ESA's data access page]({DATA_ACCESS}))"
+    lines = [
+        f"# {rel.title}",
+        "",
+        nav_line(f"{rel.id}/collection.json"),
+        "",
+        f"ESA WorldCover is a global land cover map at 10 m resolution, in 11 classes, made "
+        f"from Copernicus Sentinel-1 radar and Sentinel-2 optical data. This collection is the "
+        f"map for {rel.year} (1 January to 31 December), made with algorithm {rel.version}"
+        + (f" and released {f['released']}" if f.get("released") else "")
+        + ". It was produced by the ESA WorldCover consortium, led by "
+        "[VITO](https://vito.be), for the European Space Agency. ESA publishes it as "
+        f"{fmt_int(n)} cloud-optimized GeoTIFF tiles of 3 x 3 degrees in the public "
+        f"`s3://{BUCKET}` bucket on AWS ({rel.total_bytes / 1e9:.1f} GB). Each tile holds "
+        "one band of class codes, covering the land observed by Sentinel-2, except Antarctica.",
+        "",
+        "This mirror catalogs every tile as a STAC item and links it in place: no tile is "
+        "copied. It adds an item index, a 1 km global overview for maps, and this "
+        "documentation. Read the [agent guide](AGENTS.md) before you query.",
+        "",
+    ]
+    if other:
+        lines += [
+            "## Do not compare releases as a change map",
+            "",
+            "ESA's PUM v2.0 (section 2.2): \"Since the WorldCover maps for 2020 and 2021 were "
+            "generated with different algorithm versions (v100 and v200, respectively), changes "
+            "between the maps should be treated with caution, as they include both changes in "
+            "real land cover and changes due to the used algorithms ... In fact, most changes "
+            "between both maps are due to changes in the used algorithms.\" The other release "
+            "in this catalog: "
+            + ", ".join(f"[{s.title}](../{s.id}/README.md)" for s in other) + ".",
+            "",
+        ]
+    lines += [
+        "## What is here",
+        "",
+        "| Asset | What it is |",
+        "|---|---|",
+        "| `map` on each item | ESA's COG for one tile, linked in place, with its size and "
+        "sha256 |",
+        "| [`items.parquet`](" + items_url(rel) + ") | stac-geoparquet index, one row per "
+        "tile |",
+        f"| [`overview.tif`]({PUBLIC}/{rel.id}/overview.tif) | Global overview COG at 1/120 "
+        "degree (about 1 km), built by this mirror, served with CORS |",
+        "| `styles/default.json` | MapLibre style of the overview, in ESA's colours |",
+        "| `pum`, `pvr`, ... | ESA's manuals and support files, linked in place |",
+        "",
+        f"The items sit in {len(rel.macros)} subcatalogs, one per ESA macrotile of 60 x 60 "
+        "degrees (the grouping of ESA's bulk downloads), each split into blocks of 12 x 12 "
+        "degrees so that no folder lists more than 16 tiles. The macrotile of a tile is "
+        "`worldcover:macrotile` in the index.",
+        "",
+        "## Legend",
+        "",
+        legend_table(),
+        "",
+        "The colours are ESA's: the colour table in each tile and the QGIS legend in "
+        "ESA's `docs/` folder. The collection's `classification:classes` carries the same "
+        "codes.",
+        "",
+        "## Quickstart",
+        "",
+        "Find the tile that covers a point, then read the class there. This Python reads one "
+        "pixel of a linked tile with rasterio:",
+        "",
+        "```python",
+        "import duckdb, rasterio",
+        "con = duckdb.connect()",
+        "con.sql(\"INSTALL spatial; LOAD spatial;\")",
+        "href = con.execute(\"\"\"",
+        "    SELECT assets.map.href",
+        f"    FROM read_parquet('{items_url(rel)}')",
+        "    WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- Brussels",
+        "\"\"\").fetchone()[0]",
+        "with rasterio.open(href) as src:",
+        "    code = next(src.sample([(4.35, 50.85)]))[0]",
+        "print(href.rsplit('/', 1)[-1], code)",
+        "```",
+        "",
+        "The result is a class code from the legend; 50 (built-up) in central Brussels.",
+        "",
+        "## Accuracy",
+        "",
+        f"Global overall accuracy {f['accuracy']}, from ESA's independent validation. "
+        f"The {pum_link}: \"{f['accuracy_quote']}\"" if f.get("accuracy") else
+        "ESA has not published an accuracy for this release in a form this mirror reads. See "
+        f"[ESA's data access page]({DATA_ACCESS}).",
+        "",
+        "## Known limitations",
+        "",
+    ]
+    if f.get("limitations"):
+        lines += [f"ESA lists these in the {pum_link}, section 4 (quoted):", ""]
+        lines += [f"- {x}" for x in f["limitations"]]
+    else:
+        lines += [f"See the {pum_link}."]
+    lines += [
+        "",
+        "Limits of this mirror:",
+        "",
+        "- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, "
+        "rasterio, QGIS and other desktop or server tools can. The overview is hosted here "
+        "with CORS for browsers.",
+        "- The overview is a 1 km mode resample: each overview pixel takes the most common class "
+        "of the pixels it covers, so classes that cover small patches, such as built-up and "
+        "mangroves, can shrink or disappear in it. Do not compute areas from it.",
+        "- Only the Map layer is cataloged. The InputQuality layer that the PUM describes is "
+        "not in the bucket for this release (the v200 `inputquality/` folder holds one tile). "
+        "The Sentinel-1 and Sentinel-2 composites in `s3://esa-worldcover-s1` and "
+        "`s3://esa-worldcover-s2` are out of scope.",
+        "",
+        "## Provenance",
+        "",
+        f"Source: `s3://{BUCKET}/{rel.key}/map/` (eu-central-1), listed anonymously. Each "
+        "item's `file:checksum` is the sha256 of one full read of the tile, because the "
+        "bucket's ETags are multipart and are not digests. The geometry and `proj:transform` "
+        "come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per "
+        "tile). The collection's `updated` is the time of the last sync that found a change, "
+        "and `worldcover:source_updated` is the newest LastModified in ESA's listing. A "
+        "weekly job keeps the catalog current; see the "
+        f"[repository]({REPO}#how-this-mirror-stays-current).",
+        "",
+        "## License and citation",
+        "",
+        "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ESA: \"The WorldCover "
+        "product is provided free of charge, without restriction of use.\" For a published "
+        f"map, ESA asks for this attribution: \"{rel.attribution}\".",
+        "",
+    ]
+    if f.get("citation"):
+        lines += [f"Cite the data as: {f['citation']} "
+                  f"[doi:{f['doi']}](https://doi.org/{f['doi']})", ""]
+    return "\n".join(lines)
+
+
+def collection_agents(rel: Release, siblings: list[Release]) -> str:
+    url = items_url(rel)
+    other = [s for s in siblings if s.id != rel.id]
+    lines = [
+        f"# Agent guide: {rel.title}",
+        "",
+        "Every statement here is quoted from ESA's manuals or measured from the bucket.",
+        "",
+        "## Shape of the data",
+        "",
+        "- One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: "
+        "the latitude and longitude of the tile's south-west corner. It is also "
+        "`worldcover:tile`. The same tile name in another release covers the same area.",
+        "- The tile file is `assets.map.href`, ESA's COG over HTTPS. "
+        "`assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use "
+        "`--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).",
+        "- One band, uint8 class codes (see the README legend or `classification:classes`). "
+        "0 is nodata.",
+        "- Query `items.parquet` (stac-geoparquet, one row per tile) rather than crawling the "
+        "item JSON or the macrotile subcatalogs.",
+        "",
+        "## CRS and what it costs you",
+        "",
+        "- EPSG:4326, pixels of 1/12000 degree. A pixel is about 9.3 m north to south "
+        "everywhere, but its east-west size shrinks with the cosine of latitude (about 4.6 m "
+        "at 60 degrees). A pixel count is not an area: weight each row by its cosine, or "
+        "reproject to an equal-area CRS first.",
+        "- A tile is 36000 x 36000 pixels. Read a window or an overview level, not the whole "
+        "array (1.3 GB per tile as uint8).",
+        "",
+        "## Quirks",
+        "",
+        "- ESA's bucket sends no CORS headers: browser JavaScript cannot fetch the tiles. Use "
+        "`overview.tif`, which this mirror serves with CORS, for web maps.",
+        "- The tiles carry six internal overview levels, down to 562 x 562 pixels. GDAL picks "
+        "the matching level on a decimated read, so a low-resolution read of a whole tile "
+        "does not fetch the full-resolution pixels.",
+        "- Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, "
+        "permanent water bodies.",
+        "- `datetime` is null; `start_datetime` and `end_datetime` span the map year.",
+    ]
+    if other:
+        lines.append(
+            "- Do not difference this release against "
+            + ", ".join(f"`{s.id}`" for s in other)
+            + " to find change: the README quotes ESA's warning that most differences come "
+            "from the algorithm.")
+    lines += [
+        "",
+        "## Recipes",
+        "",
+        "Tiles per macrotile, from the index:",
+        "",
+        "```sql",
+        "SELECT \"worldcover:macrotile\" AS macrotile, count(*) AS tiles,",
+        "       round(sum(assets.map.\"file:size\") / 1e9, 1) AS gb",
+        f"FROM read_parquet('{url}')",
+        "GROUP BY 1 ORDER BY 1;",
+        "```",
+        "",
+        "Tiles that intersect a bounding box (here the Netherlands), with their URLs:",
+        "",
+        "```sql",
+        "INSTALL spatial; LOAD spatial;",
+        "SELECT id, assets.map.href AS href",
+        f"FROM read_parquet('{url}')",
+        "WHERE ST_Intersects(geometry, ST_MakeEnvelope(3.3, 50.7, 7.3, 53.6))",
+        "ORDER BY id;",
+        "```",
+        "",
+        f"Class shares of tile {RECIPE_TILE} (the Netherlands and Belgium) from its coarsest internal overview, without reading the "
+        "full-resolution pixels:",
+        "",
+        "```python",
+        "import numpy as np, rasterio",
+        "from rasterio.enums import Resampling",
+        f"href = '{HTTPS}/{rel.tiles[RECIPE_TILE]['key']}'",
+        "with rasterio.open(href) as src:",
+        "    a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)",
+        "codes, counts = np.unique(a[a > 0], return_counts=True)",
+        "print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})",
+        "```",
+        "",
+        "A window at full resolution (central Amsterdam, 0.02 x 0.02 degrees, about 1.4 km "
+        "east to west and 2.2 km north to south):",
+        "",
+        "```python",
+        "import rasterio",
+        "from rasterio.windows import from_bounds",
+        f"href = '{HTTPS}/{rel.tiles[RECIPE_TILE]['key']}'",
+        "with rasterio.open(href) as src:",
+        "    w = from_bounds(4.88, 52.36, 4.90, 52.38, src.transform)",
+        "    print(src.read(1, window=w).shape)",
+        "```",
+        "",
+        "## Related collections",
+        "",
+    ]
+    if other:
+        lines += [f"- [`{s.id}`](../{s.id}/AGENTS.md): {s.title}, the same tile grid and "
+                  "legend, a different algorithm." for s in other]
+    lines += [
+        "",
+        "## Provenance",
+        "",
+        "Built by `tools/build_catalog.py` from the anonymous bucket listing and one sha256 "
+        "pass over each tile (`tools/upstream.py`); the overview by `tools/make_overview.py`. "
+        "The state each build used (listing, digests) is published at "
+        f"`{PUBLIC}/sync/{rel.id}.json`.",
+    ]
+    return "\n".join(lines)
+
+
+def corner_name(lon: int, lat: int) -> str:
+    """ESA-style name of a south-west corner: N30E000, S90W180."""
+    ns = f"N{lat:02d}" if lat >= 0 else f"S{-lat:02d}"
+    ew = f"E{lon:03d}" if lon >= 0 else f"W{-lon:03d}"
+    return ns + ew
+
+
+def block(tile: str) -> str:
+    """The 12 x 12 degree block of a tile inside its macrotile.
+
+    Each macrotile is split into blocks of 4 x 4 tiles, so no catalog lists 20
+    or more items (PORTO-CORE-078). Named by the south-west corner, like
+    ESA's tiles and macrotiles.
+    """
+    lon, lat = tile_origin(tile)
+    return corner_name(-180 + ((lon + 180) // 12) * 12, -90 + ((lat + 90) // 12) * 12)
+
+
+def span(name: str, size: int) -> str:
+    lon, lat = tile_origin(name)
+    return f"longitude {lon} to {lon + size}, latitude {lat} to {lat + size}"
+
+
+def group_docs(rel: Release, path: list[str], tiles: list[str]) -> tuple[str, str]:
+    """README and AGENTS.md of a macrotile (path [macro]) or block ([macro, block])."""
+    macro = path[0]
+    rel_json = "/".join([rel.id, *(p.lower() for p in path), "catalog.json"])
+    up = "../" * len(path)
+    if len(path) == 1:
+        title = f"{rel.title}, macrotile {macro}"
+        what = (f"The {fmt_int(len(tiles))} tiles of the {rel.year} map in ESA's 60 x 60 degree "
+                f"macrotile {macro} ({span(macro, 60)}), in blocks of 12 x 12 degrees.")
+        where = f"\"worldcover:macrotile\" = '{macro}'"
+    else:
+        b = path[1]
+        lon, lat = tile_origin(b)
+        title = f"{rel.title}, block {b}"
+        what = (f"The {fmt_int(len(tiles))} tiles of the {rel.year} map in the 12 x 12 degree "
+                f"block {b} ({span(b, 12)}) of ESA's macrotile {macro}.")
+        where = (f"bbox.xmin >= {lon} AND bbox.xmax <= {lon + 12} "
+                 f"AND bbox.ymin >= {lat} AND bbox.ymax <= {lat + 12}")
+    readme = "\n".join([
+        f"# {title}",
+        "",
+        nav_line(rel_json),
+        "",
+        f"{what} This subcatalog only groups items. See the "
+        f"[collection README]({up}README.md) for the data, the legend and the license, and "
+        "this folder's [agent guide](AGENTS.md) before you query.",
+    ])
+    agents = "\n".join([
+        f"# Agent guide: {title}",
+        "",
+        "Do not crawl this folder to query tiles. Read the collection's "
+        f"[agent guide]({up}AGENTS.md), and filter the index:",
+        "",
+        "```sql",
+        "SELECT id, assets.map.href AS href",
+        f"FROM read_parquet('{items_url(rel)}')",
+        f"WHERE {where}",
+        "ORDER BY id;",
+        "```",
+    ])
+    return readme, agents
+
+
+def group_catalog(rel: Release, path: list[str], tiles: list[str],
+                  children: list[tuple[str, int]] | None = None) -> dict:
+    """A macrotile catalog (children: its blocks) or a block catalog (its items)."""
+    up = "../" * len(path)
+    name = path[-1]
+    size = 60 if len(path) == 1 else 12
+    kind = "macrotile" if len(path) == 1 else "block"
+    if children is not None:
+        members = [{"rel": "child", "href": f"./{c.lower()}/catalog.json",
+                    "type": "application/json", "title": f"Block {c} ({n} tiles)"}
+                   for c, n in children]
+    else:
+        members = [{"rel": "item", "href": f"./{t}/{t}.json", "type": "application/geo+json",
+                    "title": t} for t in tiles]
+    parent = ("../collection.json", rel.title) if len(path) == 1 else \
+        ("../catalog.json", f"{rel.title}, macrotile {path[0]}")
+    return {
+        "type": "Catalog",
+        "stac_version": "1.1.0",
+        "stac_extensions": [PORTOLAN_SCHEMA],
+        "id": "-".join([rel.id, *(p.lower() for p in path)]),
+        "title": f"{rel.title}, {kind} {name}",
+        "description": (f"The {len(tiles)} tiles of the {rel.year} map in the {size} x {size} "
+                        f"degree {kind} {name} ({span(name, size)}). Read the "
+                        "[agent guide](AGENTS.md) before you query."),
+        "updated": rel.synced,
+        "links": [
+            {"rel": "root", "href": up + "../catalog.json", "type": "application/json",
+             "title": "ESA WorldCover"},
+            {"rel": "parent", "href": parent[0], "type": "application/json",
+             "title": parent[1]},
+            *doc_links(),
+            *members,
+            *nav_links("/".join([rel.id, *(p.lower() for p in path), "catalog.json"])),
+        ],
+    }
+
+
+def root_readme(rels: list[Release]) -> str:
+    rows = ["| Collection | Year | Algorithm | Tiles | Docs |", "|---|---:|---|---:|---|"]
+    for r in rels:
+        rows.append(f"| [{r.title}]({browser(r.id + '/collection.json')}) | {r.year} | "
+                    f"{r.version} | {fmt_int(len(r.tiles))} | [README]({r.id}/README.md) · "
+                    f"[agent guide]({r.id}/AGENTS.md) |")
+    return "\n".join([
+        "# ESA WorldCover 10 m",
+        "",
+        nav_line("catalog.json"),
+        "",
+        "[ESA WorldCover](" + AWS_REGISTRY + ") is the European Space Agency's global land "
+        "cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 and "
+        "Sentinel-2 data by the WorldCover consortium led by VITO. This catalog is a Portolan "
+        "mirror of it: one collection per release, each with one STAC item per 3 x 3 degree "
+        f"tile linking ESA's cloud-optimized GeoTIFF in place in `s3://{BUCKET}`, a "
+        "stac-geoparquet index of the items, a 1 km global overview for maps, the class legend "
+        "and the citation. No tile is copied.",
+        "",
+        *rows,
+        "",
+        "The releases use different algorithms, and ESA warns that differences between them "
+        "are mostly algorithm changes, not land cover change; each collection README quotes "
+        "the warning. Read the [agent guide](AGENTS.md) before you query.",
+        "",
+        "## License",
+        "",
+        "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from ESA. Each collection "
+        "README gives the attribution and the citation ESA asks for.",
+        "",
+        "## Maintenance",
+        "",
+        "Built and kept current by the scripts in the [source repository](" + REPO + "): a "
+        "weekly job lists ESA's bucket and republishes a release only when its tiles or "
+        "documents changed, or when a new release appears. Contact: "
+        f"[{CONTACT}](mailto:{CONTACT}).",
+    ])
+
+
+def root_catalog(rels: list[Release]) -> dict:
+    return {
+        "type": "Catalog",
+        "stac_version": "1.1.0",
+        "stac_extensions": [PORTOLAN_SCHEMA],
+        "id": "esa-worldcover",
+        "title": "ESA WorldCover 10 m",
+        "description": (
+            "A Portolan mirror of [ESA WorldCover](" + AWS_REGISTRY + "), the European Space "
+            "Agency's global 10 m land cover map from Sentinel-1 and Sentinel-2, in 11 classes. "
+            "One collection per release; each catalogs ESA's cloud-optimized GeoTIFF tiles in "
+            "place, with an item index and a 1 km global overview. Read the "
+            "[agent guide](AGENTS.md) before you query."),
+        "updated": max(r.synced for r in rels),
+        "links": [
+            {"rel": "root", "href": "./catalog.json", "type": "application/json",
+             "title": "ESA WorldCover"},
+            {"rel": "self", "href": f"{PUBLIC}/catalog.json", "type": "application/json"},
+            *doc_links("Catalog README", "Catalog agent guide"),
+            {"rel": "icon", "href": "./_assets/logo.png", "type": "image/png",
+             "title": "ESA WorldCover"} if (CATALOG / "_assets" / "logo.png").exists() else None,
+            *[{"rel": "child", "href": f"./{r.id}/collection.json", "type": "application/json",
+               "title": r.title} for r in rels],
+            *nav_links("catalog.json"),
+        ],
+    }
+
+
+# ---------------------------------------------------------------- build
+
+def load_states(from_published: bool) -> list[dict]:
+    if from_published:
+        STATE.mkdir(parents=True, exist_ok=True)
+        index = json.loads(urllib.request.urlopen(f"{PUBLIC}/sync/releases.json",
+                                                  timeout=60).read())
+        for rel in index["releases"]:
+            data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json",
+                                          timeout=120).read()
+            (STATE / f"{coll_id(rel)}.json").write_bytes(data)
+    states = [json.loads(p.read_text()) for p in sorted(STATE.glob("worldcover-*.json"))]
+    if not states:
+        raise SystemExit(f"no release state under {STATE}; run tools/sync.py first")
+    return sorted(states, key=lambda s: (s["release"].split("/")[1], s["release"]))
+
+
+def build(from_published: bool = False) -> list[Release]:
+    import rustac
+
+    facts = json.loads((ROOT / "tools" / "releases.json").read_text())
+    rels = [Release(s, facts.get(s["release"], {})) for s in load_states(from_published)]
+    for rel in rels:
+        missing = [t for t, m in rel.tiles.items() if not m.get("sha256")]
+        if missing:
+            raise SystemExit(f"{rel.id}: {len(missing)} tiles have no sha256; run tools/sync.py")
+        cdir = CATALOG / rel.id
+        # Generated subtrees are rebuilt from scratch, so a tile ESA removed
+        # leaves no stale item behind.
+        for sub in cdir.glob("[ns][0-9][0-9][ew][0-9][0-9][0-9]"):
+            shutil.rmtree(sub)
+        items = []
+        for macro in rel.macros:
+            mtiles = sorted(t for t in rel.tiles if macrotile(t) == macro)
+            blocks = sorted({block(t) for t in mtiles},
+                            key=lambda b: (-tile_origin(b)[1], tile_origin(b)[0]))
+            mdir = cdir / macro.lower()
+            counts = [(b, sum(1 for t in mtiles if block(t) == b)) for b in blocks]
+            dump(mdir / "catalog.json", group_catalog(rel, [macro], mtiles, counts))
+            for name, text in zip(("README.md", "AGENTS.md"), group_docs(rel, [macro], mtiles)):
+                write_text(mdir / name, text)
+            for b in blocks:
+                tiles = [t for t in mtiles if block(t) == b]
+                bdir = mdir / b.lower()
+                dump(bdir / "catalog.json", group_catalog(rel, [macro, b], tiles))
+                for name, text in zip(("README.md", "AGENTS.md"),
+                                      group_docs(rel, [macro, b], tiles)):
+                    write_text(bdir / name, text)
+                for t in tiles:
+                    item = item_for(rel, t, macro, b)
+                    dump(bdir / t / f"{t}.json", item)
+                    items.append(item)
+        if len(items) != len(rel.tiles):
+            raise SystemExit(f"{rel.id}: {len(items)} items for {len(rel.tiles)} tiles")
+        rustac.write_sync(str(cdir / "items.parquet"), items)
+        dump(cdir / "styles" / "default.json", style_for(rel))
+        write_text(cdir / "README.md", collection_readme(rel, rels))
+        write_text(cdir / "AGENTS.md", collection_agents(rel, rels))
+        coll = collection_for(rel, rels, cdir / "thumbnail.png")
+        pq = cdir / "items.parquet"
+        coll["assets"]["items"].update({"file:size": pq.stat().st_size,
+                                        "file:checksum": multihash(sha256_file(pq))})
+        style = cdir / "styles" / "default.json"
+        coll["assets"]["style"].update({"file:size": style.stat().st_size,
+                                        "file:checksum": multihash(sha256_file(style))})
+        dump(cdir / "collection.json", coll)
+        print(f"{rel.id}: {len(items)} items in {len(rel.macros)} macrotiles", flush=True)
+    root = root_catalog(rels)
+    root["links"] = [link for link in root["links"] if link]
+    dump(CATALOG / "catalog.json", root)
+    write_text(CATALOG / "README.md", root_readme(rels))
+    write_json(STATE / "releases.json", {"releases": [r.key for r in rels]})
+    return rels
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--from-published", action="store_true",
+                    help="download the release states from the bucket's sync/ folder first")
+    args = ap.parse_args()
+    build(args.from_published)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

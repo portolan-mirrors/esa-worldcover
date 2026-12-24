@@ -1,0 +1,9 @@
+boto3>=1.40
+duckdb>=1.4
+pyarrow>=20
+pyyaml>=6
+rasterio>=1.4
+rio-cogeo>=5.4
+rustac>=0.9
+numpy>=2
+pillow>=11

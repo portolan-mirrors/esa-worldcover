@@ -1,0 +1,120 @@
+"""Build the global overview COG of one WorldCover release from its tiles.
+
+Each 3 x 3 degree tile is read at 360 x 360 pixels (1/120 degree, about
+0.93 km at the equator) with ``mode`` resampling. GDAL serves that read from
+the tile's own 1125 px internal overview, so a release costs about one ranged
+read per tile rather than the 124 GB of full-resolution pixels. The blocks go
+into one EPSG:4326 grid that spans the release's tiles, which is then written
+as a DEFLATE COG with the upstream colour table and MODE overviews.
+
+    python tools/make_overview.py --state work/state/worldcover-2021-v200.json \
+        --out work/publish/worldcover-2021-v200/overview.tif
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.transform import from_origin
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from upstream import HTTPS, TILE_RE, WORKERS, write_json  # noqa: E402
+
+PX = 360            # pixels per 3 degree tile in the overview
+RES = 3 / PX        # 1/120 degree
+GDAL_ENV = {
+    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+    "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif",
+    "GDAL_HTTP_MAX_RETRY": "5",
+    "GDAL_HTTP_RETRY_DELAY": "2",
+    "VSI_CACHE": "FALSE",
+}
+
+
+def tile_origin(tile: str) -> tuple[int, int]:
+    """Lower-left corner (lon, lat) of a tile name such as N00E009."""
+    lat = int(tile[1:3]) * (1 if tile[0] == "N" else -1)
+    lon = int(tile[4:7]) * (1 if tile[3] == "E" else -1)
+    return lon, lat
+
+
+def build(state: Path, out: Path) -> dict:
+    tiles = json.loads(state.read_text())["tiles"]
+    names = {k: TILE_RE.match(k.rsplit("/", 1)[-1]).group("tile") for k in tiles}
+    origins = {k: tile_origin(t) for k, t in names.items()}
+    west = min(o[0] for o in origins.values())
+    south = min(o[1] for o in origins.values())
+    east = max(o[0] for o in origins.values()) + 3
+    north = max(o[1] for o in origins.values()) + 3
+    width, height = (east - west) * PX // 3, (north - south) * PX // 3
+    grid = np.zeros((height, width), dtype=np.uint8)
+    first = next(iter(tiles))
+
+    def read(key: str):
+        with rasterio.Env(**GDAL_ENV):
+            with rasterio.open(f"/vsicurl/{HTTPS}/{key}") as src:
+                return key, src.read(1, out_shape=(PX, PX), resampling=Resampling.mode)
+
+    with rasterio.Env(**GDAL_ENV), rasterio.open(f"/vsicurl/{HTTPS}/{first}") as src:
+        colormap = src.colormap(1)
+        tags = src.tags()
+    done = 0
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for key, block in pool.map(read, tiles):
+            lon, lat = origins[key]
+            col = (lon - west) * PX // 3
+            row = (north - lat - 3) * PX // 3
+            grid[row:row + PX, col:col + PX] = block
+            done += 1
+            if done % 250 == 0 or done == len(tiles):
+                print(f"  {done}/{len(tiles)} tiles read", flush=True)
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    profile = {
+        "driver": "COG", "width": width, "height": height, "count": 1,
+        "dtype": "uint8", "crs": "EPSG:4326", "nodata": 0,
+        "transform": from_origin(west, north, RES, RES),
+        "compress": "DEFLATE", "level": 9, "blocksize": 512,
+        "overview_resampling": "mode", "bigtiff": "NO",
+    }
+    with rasterio.open(out, "w", **profile) as dst:
+        dst.write(grid, 1)
+        dst.write_colormap(1, colormap)
+        dst.update_tags(source=f"{HTTPS}/{Path(first).parent}/",
+                        legend=tags.get("legend", ""),
+                        resampling="mode from each tile's internal overview",
+                        copyright=tags.get("copyright", ""))
+    values, counts = np.unique(grid, return_counts=True)
+    return {"bbox": [west, south, east, north], "shape": [height, width],
+            "classes": {int(v): int(c) for v, c in zip(values, counts)}}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--state", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    args = ap.parse_args()
+    info = build(args.state, args.out)
+    digest = hashlib.sha256()
+    with args.out.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    info.update(size=args.out.stat().st_size, sha256=digest.hexdigest())
+    # Record the overview in the release state, so a build without the file
+    # (CI) can still describe it, and the sync knows it matches the tiles.
+    state = json.loads(args.state.read_text())
+    state["overview"] = dict(info, synced=state.get("synced"))
+    write_json(args.state, state)
+    print(json.dumps(info))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

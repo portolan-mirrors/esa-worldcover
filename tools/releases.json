@@ -1,0 +1,124 @@
+{
+  "_comment": "Per-release facts that the bucket does not carry. Each value is quoted from the release's Product User Manual (PUM) or Product Validation Report (PVR), which sit in the release's docs/ folder in s3://esa-worldcover. A release the sync finds that is missing here still gets a collection, built from its tile tags, and the sync opens an issue asking for an entry.",
+  "v100/2020": {
+    "released": "in October 2021",
+    "doi": "10.5281/zenodo.5571936",
+    "citation": "Zanaga, D., Van De Kerchove, R., De Keersmaecker, W., Souverijns, N., Brockmann, C., Quast, R., Wevers, J., Grosu, A., Paccini, A., Vergnaud, S., Cartus, O., Santoro, M., Fritz, S., Georgieva, I., Lesiv, M., Carter, S., Herold, M., Li, Linlin, Tsendbazar, N.E., Ramoino, F., Arino, O., 2021. ESA WorldCover 10 m 2020 v100. doi:10.5281/zenodo.5571936.",
+    "accuracy": "74.4 ± 0.1%",
+    "accuracy_quote": "The validation results showed that the overall accuracy of the WorldCover product is 74.4 ±0.1% for 2020. In terms of land cover types, tree cover and snow/ice, cropland, water body, and bare/sparse vegetation classes had high accuracies, while shrubs, herbaceous wetland, and moss/lichen classes were mapped with lower accuracies.",
+    "limitations": [
+      "Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover.",
+      "Hard borders (see e.g. 63°W, 23°S): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas.",
+      "Water on glaciers/ice sheets (e.g. 73,28°W, 49.89°S): Some areas in the ablation zone of glaciers are sometimes misclassified as water bodies.",
+      "Irrigated agriculture vs wetland confusion (e.g. 116.30°C, 29.05°N): Due to the high spectral similarity between irrigated agriculture and herbaceous wetland, sometimes misclassifications happen between those classes",
+      "Lichen artefact (e.g. 94.65°E; 50.20°N): A moss/lichen artefact is visible in west-mongolia"
+    ],
+    "docs": [
+      {
+        "key": "v100/2020/docs/WorldCover_PUM_V1.0.pdf",
+        "id": "pum",
+        "type": "application/pdf",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Product User Manual v1.0 (ESA, PDF)",
+        "description": "ESA's Product User Manual for this release: method, file format, class definitions, known limitations, citation and validation summary."
+      },
+      {
+        "key": "v100/2020/docs/WorldCover_PVR_V1.1.pdf",
+        "id": "pvr",
+        "type": "application/pdf",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Product Validation Report v1.1 (ESA, PDF)",
+        "description": "ESA's Product Validation Report for this release: the independent accuracy assessment, per class and per continent."
+      },
+      {
+        "key": "v100/2020/docs/ESAWorldCover_ColorLegend.qml",
+        "id": "legend-qml",
+        "type": "application/xml",
+        "roles": [
+          "metadata"
+        ],
+        "title": "QGIS colour legend (ESA, QML)",
+        "description": "ESA's QGIS style with the class codes, labels and colours of the Map layer."
+      },
+      {
+        "key": "v100/2020/esa_worldcover_2020_grid.geojson",
+        "id": "tile-grid",
+        "type": "application/geo+json",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Tile grid of the 2020 map (ESA, GeoJSON)",
+        "description": "ESA's 3 x 3 degree tile grid as GeoJSON polygons, one per tile name."
+      },
+      {
+        "key": "v100/2020/ESA_WorldCover_10m_2020_v100_Map_AWS.vrt",
+        "id": "vrt",
+        "type": "application/xml",
+        "roles": [
+          "metadata"
+        ],
+        "title": "GDAL virtual mosaic of all map tiles (ESA, VRT)",
+        "description": "ESA's GDAL virtual mosaic that references every map tile of this release in the bucket. It is a mosaic of the full-resolution tiles, not an overview."
+      },
+      {
+        "key": "v100/2020/worldcover_v100_mosaic.json.gz",
+        "id": "mosaicjson",
+        "type": "application/gzip",
+        "roles": [
+          "metadata"
+        ],
+        "title": "MosaicJSON of all map tiles (ESA, gzip)",
+        "description": "ESA's MosaicJSON (gzip) that references every map tile of this release, for dynamic tilers."
+      }
+    ]
+  },
+  "v200/2021": {
+    "released": "on 28 October 2022",
+    "doi": "10.5281/zenodo.7254221",
+    "citation": "Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbazar, N.E., Xu, P., Ramoino, F., Arino, O., 2022. ESA WorldCover 10 m 2021 v200. doi:10.5281/zenodo.7254221.",
+    "accuracy": "76.7 ± 0.5%",
+    "accuracy_quote": "The validation results showed that the global overall accuracy of the WorldCover 2021 v200 product is 76.7±0.5. In terms of class-specific accuracies at the global scale, grassland, cropland, bare/sparse vegetation, and permanent water classes have slightly higher accuracies for the WorldCover 2021 v200 compared to the WorldCover 2020 v100; Built-up, herbaceous wetlands, and lichen/moss classes have seen a significant increase in the accuracies.",
+    "limitations": [
+      "Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover.",
+      "Hard borders (see e.g. 31.40°E, 13.20°N): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas.",
+      "Water on glaciers/ice sheets/mountain shadows (e.g. 73.28°W, 49.89°S): Some areas in the ablation zone of glaciers & mountain shadows are sometimes misclassified as water bodies.",
+      "Agriculture vs wetland confusion (e.g. 56.73°W, 27.28°S): Due to the high spectral similarity between (irrigated) agriculture and herbaceous wetland, sometimes misclassifications happen between those classes"
+    ],
+    "docs": [
+      {
+        "key": "v200/2021/docs/WorldCover_PUM_V2.0.pdf",
+        "id": "pum",
+        "type": "application/pdf",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Product User Manual v2.0 (ESA, PDF)",
+        "description": "ESA's Product User Manual for this release: method, file format, class definitions, known limitations, citation and validation summary."
+      },
+      {
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "id": "pvr",
+        "type": "application/pdf",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Product Validation Report v2.0 (ESA, PDF)",
+        "description": "ESA's Product Validation Report for this release: the independent accuracy assessment, per class and per continent."
+      },
+      {
+        "key": "v200/2021/esa_worldcover_grid.geojson",
+        "id": "tile-grid",
+        "type": "application/geo+json",
+        "roles": [
+          "metadata"
+        ],
+        "title": "Tile grid (ESA, GeoJSON)",
+        "description": "ESA's 3 x 3 degree tile grid as GeoJSON polygons, one per tile name."
+      }
+    ]
+  }
+}
