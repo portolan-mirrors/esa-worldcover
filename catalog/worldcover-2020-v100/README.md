@@ -65,6 +65,40 @@ The result is a class code from the legend; 50 (built-up) in central Brussels.
 
 Global overall accuracy 74.4 ± 0.1%, from ESA's independent validation. The [Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf): "The validation results showed that the overall accuracy of the WorldCover product is 74.4 ±0.1% for 2020. In terms of land cover types, tree cover and snow/ice, cropland, water body, and bare/sparse vegetation classes had high accuracies, while shrubs, herbaceous wetland, and moss/lichen classes were mapped with lower accuracies."
 
+Overall accuracy (%) by continent, from ESA's PUM v1.0, Table 3:
+
+| Region | Overall accuracy (%) |
+|---|---:|
+| Global | 74.4 ± 0.1 |
+| Africa | 73.6 ± 0.2 |
+| Europe | 76.8 ± 0.2 |
+| Eurasia | 70.2 ± 0.2 |
+| Asia | 80.7 ± 0.1 |
+| Oceania | 67.5 ± 0.2 |
+| North America | 72.2 ± 0.2 |
+| South America | 76.1 ± 0.2 |
+
+Where ESA's validation found the errors (quoted):
+
+- "The lower accuracy for Oceania could be due to high shrubland and grassland confusions in the open shrublands of Australia." ([PUM v1.0, section 6](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf))
+- "WorldCover v100 previously overestimated cropland in the suburban areas significantly." ([PVR v2.0, section 3.2, on this release](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
+- "This high altitude region (> 2000m above sea level) had an overestimation of lichen/moss class in the WorldCover 2020 v100." ([PVR v2.0, section 3.2, on this release](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
+
+To weigh a result, use the accuracy of the continent it falls in rather than the global figure.
+
+## Uses
+
+Suited to:
+
+- class areas for a region, provided the pixel counts are weighted by latitude (see the [agent guide](AGENTS.md)) and read against the continental accuracy above;
+- a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.
+
+Not suited to:
+
+- change detection between releases: ESA, "the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify changes in land cover" ([PVR v2.0, section 5](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf));
+- areas from unweighted pixel counts, or from the overview;
+- analysis of ESA's web map service images: ESA says they "are not suitable for analysis as the data are represented only as RGB images" ([Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf), section 5.3.1).
+
 ## Known limitations
 
 ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf), section 4 (quoted):

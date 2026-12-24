@@ -1,6 +1,6 @@
 # Agent guide: ESA WorldCover 10 m
 
-Every claim here is quoted from ESA's manuals or measured from the bucket.
+ESA's statements are quoted with their source; the rest is read from the bucket listing and the tiles.
 The root is <https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.json>.
 
 ## What this catalog holds

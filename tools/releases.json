@@ -74,6 +74,60 @@
         "title": "MosaicJSON of all map tiles (ESA, gzip)",
         "description": "ESA's MosaicJSON (gzip) that references every map tile of this release, for dynamic tilers."
       }
+    ],
+    "continental_accuracy": {
+      "source": "PUM v1.0, Table 3",
+      "rows": [
+        [
+          "Global",
+          "74.4 ± 0.1"
+        ],
+        [
+          "Africa",
+          "73.6 ± 0.2"
+        ],
+        [
+          "Europe",
+          "76.8 ± 0.2"
+        ],
+        [
+          "Eurasia",
+          "70.2 ± 0.2"
+        ],
+        [
+          "Asia",
+          "80.7 ± 0.1"
+        ],
+        [
+          "Oceania",
+          "67.5 ± 0.2"
+        ],
+        [
+          "North America",
+          "72.2 ± 0.2"
+        ],
+        [
+          "South America",
+          "76.1 ± 0.2"
+        ]
+      ]
+    },
+    "biases": [
+      {
+        "where": "PUM v1.0, section 6",
+        "quote": "The lower accuracy for Oceania could be due to high shrubland and grassland confusions in the open shrublands of Australia.",
+        "key": "v100/2020/docs/WorldCover_PUM_V1.0.pdf"
+      },
+      {
+        "where": "PVR v2.0, section 3.2, on this release",
+        "quote": "WorldCover v100 previously overestimated cropland in the suburban areas significantly.",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+      },
+      {
+        "where": "PVR v2.0, section 3.2, on this release",
+        "quote": "This high altitude region (> 2000m above sea level) had an overestimation of lichen/moss class in the WorldCover 2020 v100.",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+      }
     ]
   },
   "v200/2021": {
@@ -118,6 +172,67 @@
         ],
         "title": "Tile grid (ESA, GeoJSON)",
         "description": "ESA's 3 x 3 degree tile grid as GeoJSON polygons, one per tile name."
+      }
+    ],
+    "continental_accuracy": {
+      "source": "PUM v2.0, Table 4",
+      "rows": [
+        [
+          "Global",
+          "76.7 ± 0.5"
+        ],
+        [
+          "Africa",
+          "76.5 ± 1.3"
+        ],
+        [
+          "Europe",
+          "77.9 ± 1.0"
+        ],
+        [
+          "Eurasia",
+          "72.5 ± 1.3"
+        ],
+        [
+          "Asia",
+          "82.1 ± 1.0"
+        ],
+        [
+          "Oceania",
+          "72.5 ± 1.3"
+        ],
+        [
+          "North America",
+          "74.6 ± 1.2"
+        ],
+        [
+          "South America",
+          "77.9 ± 1.1"
+        ]
+      ]
+    },
+    "biases": [
+      {
+        "where": "PVR v2.0, section 3.1",
+        "quote": "The lower accuracy for Oceania could be due to high shrubland vs grassland and trees vs grassland confusions in the open woodlands of Australia. Similarly, high shrubland vs trees and grassland vs trees confusions in Siberian temperate tundra regions could explain the lower overall accuracy in Eurasia.",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+      },
+      {
+        "where": "PVR v2.0, section 3.2",
+        "quote": "In this area, although slightly better compared to v100, v200 underestimates shrubland areas in the natural parks and open spaces.",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+      }
+    ],
+    "uses": [
+      {
+        "where": "PVR v2.0, section 3.2 (Figure 8)",
+        "quote": "In Figure 8-1, forest clearings in Mato Grosso, Brazil are correctly depicted",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+      },
+      {
+        "where": "PVR v2.0, section 3.2 (Figure 8)",
+        "quote": "areas that were continuously flooded in 2021 were mapped correctly as water in the WorldCover 2021 v200, while the rest was mapped as bare/sparse vegetation since the flooding was temporary.",
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
       }
     ]
   }

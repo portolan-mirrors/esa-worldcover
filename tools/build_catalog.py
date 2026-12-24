@@ -490,6 +490,8 @@ THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
 # Places the recipes use when the release has their tiles: (tile, lon, lat,
 # place). The point's class was read from both releases before it was
 # written down (50, built-up), and tests/test_doc_queries.py reruns it.
+RELEASE_WARNING = ("the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify "
+                   "changes in land cover")
 POINT = ("N48E003", 4.35, 50.85, "central Brussels", 50)
 WINDOW = ("N51E003", 4.89, 52.37, "central Amsterdam")
 SHARES = ("N51E003", "the Netherlands and Belgium")
@@ -648,6 +650,36 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "ESA has not published an accuracy for this release in a form this mirror reads. See "
         f"[ESA's data access page]({DATA_ACCESS}).",
         "",
+    ]
+    cont = f.get("continental_accuracy")
+    if cont:
+        lines += [f"Overall accuracy (%) by continent, from ESA's {cont['source']}:", "",
+                  "| Region | Overall accuracy (%) |", "|---|---:|"]
+        lines += [f"| {r} | {a} |" for r, a in cont["rows"]]
+        lines += [""]
+    if f.get("biases"):
+        lines += ["Where ESA's validation found the errors (quoted):", ""]
+        lines += [f"- \"{b['quote']}\" ([{b['where']}]({HTTPS}/{b['key']}))" for b in f["biases"]]
+        lines += ["", "To weigh a result, use the accuracy of the continent it falls in rather than "
+                  "the global figure.", ""]
+    lines += ["## Uses", ""]
+    lines += ["Suited to:", ""]
+    if f.get("uses"):
+        lines += [f"- what ESA's validation shows this map capturing, such as: \"{u['quote']}\" "
+                  f"([{u['where']}]({HTTPS}/{u['key']}))" for u in f["uses"]]
+    lines += [
+        "- class areas for a region, provided the pixel counts are weighted by latitude (see the "
+        "[agent guide](AGENTS.md)) and read against the continental accuracy above;",
+        "- a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.",
+        "",
+        "Not suited to:",
+        "",
+        f"- change detection between releases: ESA, \"{RELEASE_WARNING}\" "
+        f"([PVR v2.0, section 5]({HTTPS}/v200/2021/docs/WorldCover_PVR_V2.0.pdf));",
+        "- areas from unweighted pixel counts, or from the overview;",
+        "- analysis of ESA's web map service images: ESA says they \"are not suitable for "
+        f"analysis as the data are represented only as RGB images\" ({pum_link}, section 5.3.1).",
+        "",
         "## Known limitations",
         "",
     ]
@@ -705,7 +737,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
     lines = [
         f"# Agent guide: {rel.title}",
         "",
-        "Every statement here is quoted from ESA's manuals or measured from the bucket.",
+        "ESA's statements are quoted with their source; the rest is read from the bucket "
+        "listing and the tiles.",
         "",
         "## Shape of the data",
         "",
@@ -965,7 +998,7 @@ def root_agents(rels: list[Release]) -> str:
     return "\n".join([
         "# Agent guide: ESA WorldCover 10 m",
         "",
-        "Every claim here is quoted from ESA's manuals or measured from the bucket.",
+        "ESA's statements are quoted with their source; the rest is read from the bucket listing and the tiles.",
         f"The root is <{PUBLIC}/catalog.json>.",
         "",
         "## What this catalog holds",

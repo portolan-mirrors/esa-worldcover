@@ -1,6 +1,6 @@
 # Agent guide: ESA WorldCover 10 m 2020 (v100)
 
-Every statement here is quoted from ESA's manuals or measured from the bucket.
+ESA's statements are quoted with their source; the rest is read from the bucket listing and the tiles.
 
 ## Shape of the data
 
