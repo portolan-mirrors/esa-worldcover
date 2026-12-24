@@ -8,6 +8,7 @@ a stac-geoparquet column, or when the counts of tiles, item files, subcatalog
 item links and parquet rows disagree.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -39,27 +40,42 @@ for href in children:
     if missing:
         failures.append(f"{cid}: items.parquet lacks {sorted(missing)}")
     # Items sit at <subcatalogs...>/<id>/<id>.json, at whatever depth the
-    # grouping puts them.
+    # grouping puts them. Compare the id sets, not only the counts: a
+    # missing tile replaced by another id, or one item linked twice while
+    # another is orphaned, keeps the counts equal.
     item_files = sorted(p for p in cdir.rglob("*.json")
                         if p.stem == p.parent.name and p.parent != cdir)
-    linked = 0
+    file_ids = [p.stem for p in item_files]
+    link_targets = []
     for sub in cdir.rglob("catalog.json"):
-        linked += sum(1 for link in json.loads(sub.read_text())["links"] if link["rel"] == "item")
+        for link in json.loads(sub.read_text())["links"]:
+            if link["rel"] == "item":
+                link_targets.append((sub.parent / link["href"]).resolve())
+    linked_ids = [p.stem for p in link_targets]
     state_path = STATE / f"{cid}.json"
-    tiles = len(json.loads(state_path.read_text())["tiles"]) if state_path.exists() else None
-    counts = {"parquet rows": table.num_rows, "item files": len(item_files),
-              "item links": linked}
-    if tiles is not None:
-        counts["tiles in state"] = tiles
-    if len(set(counts.values())) != 1:
-        failures.append(f"{cid}: counts disagree {counts}")
+    if not state_path.exists():
+        failures.append(f"{cid}: no release state at {state_path}; build the tree first")
+        continue
+    state_ids = sorted(re.search(r"_([NS]\d{2}[EW]\d{3})_Map\.tif$", k).group(1)
+                       for k in json.loads(state_path.read_text())["tiles"])
     ids = table.column("id").to_pylist()
-    if len(ids) != len(set(ids)):
-        failures.append(f"{cid}: duplicate item ids in items.parquet")
-    for path in item_files[:: max(1, len(item_files) // 50)]:
-        asset = json.loads(path.read_text())["assets"]["map"]
-        if not str(asset.get("file:checksum", "")).startswith("1220"):
-            failures.append(f"{path.relative_to(ROOT)}: map has no sha256 file:checksum")
+    sets = {"tiles in state": state_ids, "item files": file_ids,
+            "item links": linked_ids, "parquet rows": ids}
+    counts = {k: len(v) for k, v in sets.items()}
+    for name, values in sets.items():
+        if len(values) != len(set(values)):
+            failures.append(f"{cid}: duplicate ids among the {name}")
+        if set(values) != set(state_ids):
+            failures.append(f"{cid}: {name} differ from the tiles in state: "
+                            f"missing {sorted(set(state_ids) - set(values))[:5]}, "
+                            f"unexpected {sorted(set(values) - set(state_ids))[:5]}")
+    if sorted(set(link_targets)) != sorted(set(p.resolve() for p in item_files)):
+        failures.append(f"{cid}: the item links do not resolve to exactly the item files")
+    # A parquet row has no folder of its own: its links must be absolute.
+    for links in table.column("links").to_pylist()[:50]:
+        if any("://" not in link["href"] for link in links):
+            failures.append(f"{cid}: items.parquet holds a relative link")
+            break
     print(f"ok  {cid}: {counts}")
 
 if failures:

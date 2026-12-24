@@ -24,8 +24,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import shutil
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -56,7 +59,6 @@ EXT = {
 }
 COG = "image/tiff; application=geotiff; profile=cloud-optimized"
 TILE_PX = 36000
-RECIPE_TILE = "N51E003"  # used by the AGENTS.md recipes; covers Amsterdam
 PIXEL = 1 / 12000
 
 # The Map legend. Codes, names and RGB colours are the PUM's Table 3 (they
@@ -377,8 +379,10 @@ def collection_for(rel: Release, siblings: list[Release], thumb: Path) -> dict:
          "title": "Creative Commons Attribution 4.0 International"},
         {"rel": "via", "href": AWS_REGISTRY, "type": "text/html",
          "title": "ESA WorldCover on the Registry of Open Data on AWS"},
-        {"rel": "via", "href": f"{HTTPS}/{rel.key}/map/", "type": "text/html",
-         "title": f"The {rel.key}/map/ folder in the s3://{BUCKET} bucket"},
+        {"rel": "via", "href": f"{HTTPS}/?list-type=2&prefix={rel.key}/map/",
+         "type": "application/xml",
+         "title": f"Listing of the {rel.key}/map/ folder in s3://{BUCKET} (S3 ListObjectsV2, "
+                  "first 1,000 keys)"},
     ]
     if f.get("doi"):
         links.append({"rel": "cite-as", "href": f"https://doi.org/{f['doi']}",
@@ -480,6 +484,36 @@ THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
 
 # ---------------------------------------------------------------- docs
 
+# Places the recipes use when the release has their tiles: (tile, lon, lat,
+# place). The point's class was read from both releases before it was
+# written down (50, built-up), and tests/test_doc_queries.py reruns it.
+POINT = ("N48E003", 4.35, 50.85, "central Brussels", 50)
+WINDOW = ("N51E003", 4.89, 52.37, "central Amsterdam")
+SHARES = ("N51E003", "the Netherlands and Belgium")
+
+
+def examples(rel: Release) -> dict:
+    """The tiles and places the docs' recipes use, falling back to a tile the
+    release has (the middle one in name order) when a preferred tile is
+    missing, so a release without them still builds."""
+    fallback = sorted(rel.tiles)[len(rel.tiles) // 2]
+    flon, flat = tile_origin(fallback)
+    centre = (flon + 1.5, flat + 1.5)
+    ex = {}
+    if POINT[0] in rel.tiles:
+        ex["point"] = {"lon": POINT[1], "lat": POINT[2], "place": POINT[3], "code": POINT[4]}
+    else:
+        ex["point"] = {"lon": centre[0], "lat": centre[1],
+                       "place": f"the centre of tile {fallback}", "code": None}
+    tile, lon, lat, place = WINDOW if WINDOW[0] in rel.tiles else \
+        (fallback, *centre, f"the centre of tile {fallback}")
+    ex["window"] = {"tile": tile, "key": rel.tiles[tile]["key"], "place": place,
+                    "bounds": (round(lon - 0.01, 2), round(lat - 0.01, 2),
+                               round(lon + 0.01, 2), round(lat + 0.01, 2)), "lat": lat}
+    tile, place = SHARES if SHARES[0] in rel.tiles else (fallback, f"tile {fallback}")
+    ex["shares"] = {"tile": tile, "key": rel.tiles[tile]["key"], "place": place}
+    return ex
+
 def legend_table() -> str:
     rows = ["| Code | Class | Colour | Definition (PUM v2.0, Table 3) |",
             "|---:|---|---|---|"]
@@ -498,6 +532,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
     n = len(rel.tiles)
     other = [s for s in siblings if s.id != rel.id]
     pum = next((d for d in f.get("docs", []) if d["id"] == "pum"), None)
+    pt = examples(rel)["point"]
     pum_link = f"[Product User Manual]({HTTPS}/{pum['key']})" if pum else \
         f"Product User Manual (see [ESA's data access page]({DATA_ACCESS}))"
     lines = [
@@ -572,14 +607,16 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "href = con.execute(\"\"\"",
         "    SELECT assets.map.href",
         f"    FROM read_parquet('{items_url(rel)}')",
-        "    WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- Brussels",
+        f"    WHERE ST_Intersects(geometry, ST_Point({pt['lon']}, {pt['lat']}))  -- {pt['place']}",
         "\"\"\").fetchone()[0]",
         "with rasterio.open(href) as src:",
-        "    code = next(src.sample([(4.35, 50.85)]))[0]",
+        f"    code = next(src.sample([({pt['lon']}, {pt['lat']})]))[0]",
         "print(href.rsplit('/', 1)[-1], code)",
         "```",
         "",
-        "The result is a class code from the legend; 50 (built-up) in central Brussels.",
+        "The result is a class code from the legend"
+        + (f"; {pt['code']} ({next(c[2] for c in CLASSES if c[0] == pt['code']).lower()}) in "
+           f"{pt['place']}." if pt["code"] else "."),
         "",
         "## Accuracy",
         "",
@@ -603,8 +640,9 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, "
         "rasterio, QGIS and other desktop or server tools can. The overview is hosted here "
         "with CORS for browsers.",
-        "- The overview is a 1 km mode resample: each overview pixel takes the most common class "
-        "of the pixels it covers, so classes that cover small patches, such as built-up and "
+        "- The overview is a 1 km mode resample of each tile's internal 1125 px overview, not "
+        "of the 10 m pixels, so an overview pixel need not hold the majority class of the "
+        "10 m pixels under it. Classes that cover small patches, such as built-up and "
         "mangroves, can shrink or disappear in it. Do not compute areas from it.",
         "- Only the Map layer is cataloged. The InputQuality layer that the PUM describes is "
         "not in the bucket for this release (the v200 `inputquality/` folder holds one tile). "
@@ -614,8 +652,9 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "## Provenance",
         "",
         f"Source: `s3://{BUCKET}/{rel.key}/map/` (eu-central-1), listed anonymously. Each "
-        "item's `file:checksum` is the sha256 of one full read of the tile, because the "
-        "bucket's ETags are multipart and are not digests. The geometry and `proj:transform` "
+        "item's `file:checksum` is the sha256 of one full read of the tile: most of the "
+        "bucket's ETags are multipart (`<md5>-<parts>`), so an ETag is not a digest of the "
+        "file. The geometry and `proj:transform` "
         "come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per "
         "tile). The collection's `updated` is the time of the last sync that found a change, "
         "and `worldcover:source_updated` is the newest LastModified in ESA's listing. A "
@@ -638,6 +677,8 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
 def collection_agents(rel: Release, siblings: list[Release]) -> str:
     url = items_url(rel)
     other = [s for s in siblings if s.id != rel.id]
+    ex = examples(rel)
+    km_ew = 0.02 * 111.32 * math.cos(math.radians(ex["window"]["lat"]))
     lines = [
         f"# Agent guide: {rel.title}",
         "",
@@ -705,28 +746,29 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "ORDER BY id;",
         "```",
         "",
-        f"Class shares of tile {RECIPE_TILE} (the Netherlands and Belgium) from its coarsest internal overview, without reading the "
+        f"Class shares of tile {ex['shares']['tile']} ({ex['shares']['place']}) from its "
+        "coarsest internal overview, without reading the "
         "full-resolution pixels:",
         "",
         "```python",
         "import numpy as np, rasterio",
         "from rasterio.enums import Resampling",
-        f"href = '{HTTPS}/{rel.tiles[RECIPE_TILE]['key']}'",
+        f"href = '{HTTPS}/{ex['shares']['key']}'",
         "with rasterio.open(href) as src:",
         "    a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)",
         "codes, counts = np.unique(a[a > 0], return_counts=True)",
         "print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})",
         "```",
         "",
-        "A window at full resolution (central Amsterdam, 0.02 x 0.02 degrees, about 1.4 km "
-        "east to west and 2.2 km north to south):",
+        f"A window at full resolution ({ex['window']['place']}, 0.02 x 0.02 degrees, about "
+        f"{km_ew:.1f} km east to west and 2.2 km north to south, so 240 x 240 pixels):",
         "",
         "```python",
         "import rasterio",
         "from rasterio.windows import from_bounds",
-        f"href = '{HTTPS}/{rel.tiles[RECIPE_TILE]['key']}'",
+        f"href = '{HTTPS}/{ex['window']['key']}'",
         "with rasterio.open(href) as src:",
-        "    w = from_bounds(4.88, 52.36, 4.90, 52.38, src.transform)",
+        f"    w = from_bounds({', '.join(str(v) for v in ex['window']['bounds'])}, src.transform)",
         "    print(src.read(1, window=w).shape)",
         "```",
         "",
@@ -891,6 +933,81 @@ def root_readme(rels: list[Release]) -> str:
     ])
 
 
+def root_agents(rels: list[Release]) -> str:
+    ids = [r.id for r in rels]
+    urls = ",\n    ".join(f"'{items_url(r)}'" for r in rels)
+    latest = rels[-1]
+    return "\n".join([
+        "# Agent guide: ESA WorldCover 10 m",
+        "",
+        "Every claim here is quoted from ESA's manuals or measured from the bucket.",
+        f"The root is <{PUBLIC}/catalog.json>.",
+        "",
+        "## What this catalog holds",
+        "",
+        "One collection per WorldCover release, with the id `worldcover-<year>-<version>`: "
+        + ", ".join(f"`{i}`" for i in ids) + ". Each collection has:",
+        "",
+        "- one item per 3 x 3 degree tile, whose `map` asset links ESA's COG in place "
+        f"(`s3://{BUCKET}`, eu-central-1), with its size and sha256;",
+        "- `items.parquet`, the stac-geoparquet index of those items;",
+        "- `overview.tif`, a 1/120 degree global overview built by this mirror.",
+        "",
+        "The items sit in subcatalogs: ESA's 60 x 60 degree macrotiles, each split into "
+        "12 x 12 degree blocks. They only group items: query `items.parquet` instead of "
+        "crawling them.",
+        "",
+        "## How to read it",
+        "",
+        "List the releases from the root:",
+        "",
+        "```python",
+        "import json, urllib.request",
+        f"root = json.load(urllib.request.urlopen(\"{PUBLIC}/catalog.json\"))",
+        "print([l[\"href\"] for l in root[\"links\"] if l[\"rel\"] == \"child\"])",
+        "```",
+        "",
+        "Find the tile of a point in every release, with DuckDB. HTTPS has no directory "
+        "listing, so name each release's index:",
+        "",
+        "```sql",
+        "INSTALL spatial; LOAD spatial;",
+        "SELECT collection, id, assets.map.href AS href",
+        f"FROM read_parquet([\n    {urls}\n])",
+        "WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.60))  -- Buenos Aires",
+        "ORDER BY collection;",
+        "```",
+        "",
+        f"Each collection's [README]({latest.id}/README.md) has a quickstart that reads a "
+        f"pixel, and its [agent guide]({latest.id}/AGENTS.md) the recipes for windows, "
+        "overviews and bounding boxes.",
+        "",
+        "## Join keys",
+        "",
+        "The item `id` (also `worldcover:tile`) is ESA's tile name, such as `N00E009`. The "
+        "same name covers the same 3 x 3 degrees in every release, so it joins releases tile "
+        "to tile. Pixel grids are identical too (1/12000 degree, 36000 x 36000 per tile). The "
+        "class codes (10 to 100, 0 is nodata) are the same in every release.",
+        "",
+        "## Quirks that produce silently wrong answers",
+        "",
+        "- The releases use different algorithms. ESA: \"most changes between both maps are "
+        "due to changes in the used algorithms\" (PUM v2.0, section 2.2). A pixel "
+        "difference between releases is not a change map.",
+        "- EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not "
+        "measuring area.",
+        "- ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL "
+        "and rasterio can. The overviews here are served with CORS.",
+        "- The overview is a mode resample at about 1 km. Do not measure areas from it.",
+        "",
+        "## Structure",
+        "",
+        "Structural links are relative. The root carries an absolute `self` link. Each "
+        "collection's `related` links point at the other releases. Rows of `items.parquet` "
+        "carry absolute links, since a row has no folder to resolve a relative one against.",
+    ])
+
+
 def root_catalog(rels: list[Release]) -> dict:
     return {
         "type": "Catalog",
@@ -921,19 +1038,57 @@ def root_catalog(rels: list[Release]) -> dict:
 
 # ---------------------------------------------------------------- build
 
-def load_states(from_published: bool) -> list[dict]:
-    if from_published:
-        STATE.mkdir(parents=True, exist_ok=True)
+def download_published(missing_ok: bool = False) -> list[str]:
+    """Replace work/state with the state the published catalog was built from.
+
+    The published releases.json is authoritative: local state files are
+    removed first, so a release staged locally but never published cannot
+    leak into a build from the publication, and a sync treats it as new.
+    Returns the published releases; with ``missing_ok`` an unpublished
+    catalog (no releases.json yet) gives an empty baseline.
+    """
+    STATE.mkdir(parents=True, exist_ok=True)
+    for old in [*STATE.glob("worldcover-*.json"), STATE / "releases.json"]:
+        old.unlink(missing_ok=True)
+    try:
         index = json.loads(urllib.request.urlopen(f"{PUBLIC}/sync/releases.json",
                                                   timeout=60).read())
-        for rel in index["releases"]:
-            data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json",
-                                          timeout=120).read()
-            (STATE / f"{coll_id(rel)}.json").write_bytes(data)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404 and missing_ok:
+            return []
+        raise
+    for rel in index["releases"]:
+        data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json", timeout=120).read()
+        state = json.loads(data)
+        if state.get("release") != rel:
+            raise SystemExit(f"sync/{coll_id(rel)}.json describes {state.get('release')!r}, "
+                             f"not {rel!r}")
+        (STATE / f"{coll_id(rel)}.json").write_bytes(data)
+    write_json(STATE / "releases.json", index)
+    return list(index["releases"])
+
+
+def load_states(from_published: bool) -> list[dict]:
+    if from_published:
+        download_published()
     states = [json.loads(p.read_text()) for p in sorted(STATE.glob("worldcover-*.json"))]
     if not states:
         raise SystemExit(f"no release state under {STATE}; run tools/sync.py first")
     return sorted(states, key=lambda s: (s["release"].split("/")[1], s["release"]))
+
+
+def absolute_links(item: dict, rel_path: str) -> dict:
+    """A copy of ``item`` for items.parquet: every link absolute, plus self.
+
+    The item JSON keeps relative links, which resolve from its own folder.
+    A parquet row has no folder, so a relative link in it would resolve
+    against the index's location instead.
+    """
+    base = f"{PUBLIC}/{rel_path}"
+    row = dict(item)
+    row["links"] = [{"rel": "self", "href": base, "type": "application/geo+json"}] + [
+        dict(link, href=urllib.parse.urljoin(base, link["href"])) for link in item["links"]]
+    return row
 
 
 def build(from_published: bool = False) -> list[Release]:
@@ -970,7 +1125,8 @@ def build(from_published: bool = False) -> list[Release]:
                 for t in tiles:
                     item = item_for(rel, t, macro, b)
                     dump(bdir / t / f"{t}.json", item)
-                    items.append(item)
+                    items.append(absolute_links(item, "/".join(
+                        [rel.id, macro.lower(), b.lower(), t, f"{t}.json"])))
         if len(items) != len(rel.tiles):
             raise SystemExit(f"{rel.id}: {len(items)} items for {len(rel.tiles)} tiles")
         rustac.write_sync(str(cdir / "items.parquet"), items)
@@ -990,6 +1146,7 @@ def build(from_published: bool = False) -> list[Release]:
     root["links"] = [link for link in root["links"] if link]
     dump(CATALOG / "catalog.json", root)
     write_text(CATALOG / "README.md", root_readme(rels))
+    write_text(CATALOG / "AGENTS.md", root_agents(rels))
     write_json(STATE / "releases.json", {"releases": [r.key for r in rels]})
     return rels
 

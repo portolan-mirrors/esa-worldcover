@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Offline checks of the change detection and the tile grouping.
+"""Offline checks of the change detection, the state upload, the publish
+preflight and the generator's fallbacks.
 
 No network: the bucket listing, the HEAD of a doc and the tile hash are
-replaced by fakes. Covers: a first run hashes everything; an unchanged
-listing hashes nothing and keeps `synced`; a changed ETag rehashes one tile
-and moves `synced`; a removed tile is reported and dropped; the overview
-record is dropped when tiles change; the macrotile of a tile.
+replaced by fakes. Covers: a first run hashes everything and marks the
+release pending; an unchanged listing hashes nothing and keeps `synced`; a
+changed ETag rehashes one tile; a removed tile is reported and dropped; the
+overview record is dropped when tiles change and kept on a doc-only change;
+--no-hash reads no doc; publish_state uploads exactly the indexed states;
+the preflight refuses a placeholder root and a stale overview; a release
+without the recipe tiles still builds its docs; parquet rows get absolute
+links; the macrotile and block of a tile.
 """
 import json
+
 import sys
 import tempfile
 from pathlib import Path
@@ -15,36 +21,34 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import build_catalog  # noqa: E402
+import preflight  # noqa: E402
+import publish_state  # noqa: E402
 import upstream  # noqa: E402
 
 failures = []
-
 
 def check(cond, msg):
     print(("ok   " if cond else "FAIL ") + msg)
     if not cond:
         failures.append(msg)
 
-
 def key(tile):
     return f"v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
-
 
 LISTING = {}
 HASHED = []
 
-
 class FakeS3:
+    etag = '"doc-etag"'
+
     def head_object(self, Bucket, Key):
         from datetime import datetime, timezone
-        return {"ContentLength": 10, "ETag": '"doc-etag"',
+        return {"ContentLength": 10, "ETag": self.etag,
                 "LastModified": datetime(2022, 10, 26, tzinfo=timezone.utc)}
-
 
 def fake_hash(k, size):
     HASHED.append(k)
     return f"sha-{k[-16:]}-{LISTING.get(k, {}).get('etag', 'doc')}"
-
 
 upstream.listing = lambda release, client=None: json.loads(json.dumps(LISTING))
 upstream.sha256_of = fake_hash
@@ -80,6 +84,75 @@ with tempfile.TemporaryDirectory() as tmp:
           "the summary names the changed and the removed tile")
     check(key("N51E003") not in third["tiles"], "a removed tile leaves the state")
     check("overview" not in third, "a tile change drops the stale overview record")
+    check(third.get("pending") == ["catalog", "rasters"], "a tile change leaves rasters pending")
+
+    # A doc-only change keeps the overview and asks for the catalog only.
+    third.pop("pending")
+    third["overview"] = {"size": 1}
+    path.write_text(json.dumps(third))
+    HASHED.clear()
+    FakeS3.etag = '"doc-etag-2"'
+    s = upstream.update_state("v200/2021", path, docs=["v200/2021/docs/x.pdf"])
+    fourth = json.loads(path.read_text())
+    check(s["docs_changed"] and not s["tiles_changed"], "a new doc ETag is a doc-only change")
+    check("overview" in fourth and fourth.get("pending") == ["catalog"],
+          "a doc-only change keeps the overview and leaves only the catalog pending")
+    check(HASHED == ["v200/2021/docs/x.pdf"], "a doc-only change hashes the doc only")
+
+    # --no-hash reads no object, documents included.
+    HASHED.clear()
+    FakeS3.etag = '"doc-etag-3"'
+    upstream.update_state("v200/2021", path, hash_missing=False,
+                          docs=["v200/2021/docs/x.pdf"])
+    check(not HASHED, "--no-hash hashes no doc")
+    HASHED.clear()
+    upstream.update_state("v200/2021", path, docs=["v200/2021/docs/x.pdf"])
+    check(HASHED == ["v200/2021/docs/x.pdf"], "a later hashing run fills the missing doc digest")
+
+# publish_state uploads exactly the states releases.json lists.
+with tempfile.TemporaryDirectory() as tmp:
+    d = Path(tmp)
+    (d / "releases.json").write_text(json.dumps({"releases": ["v200/2021"]}))
+    (d / "worldcover-2021-v200.json").write_text(json.dumps({"release": "v200/2021"}))
+    (d / "x.json").write_text("{}")
+    names = [p.name for p in publish_state.state_files(d)]
+    check(names == ["worldcover-2021-v200.json", "releases.json"],
+          "publish_state uploads the indexed states, then the index, and nothing else")
+    (d / "releases.json").write_text(json.dumps({"releases": ["v200/2021", "v300/2024"]}))
+    try:
+        publish_state.state_files(d)
+        check(False, "publish_state refuses an index that lists a missing state")
+    except SystemExit:
+        check(True, "publish_state refuses an index that lists a missing state")
+    (d / "releases.json").write_text(json.dumps({"releases": ["v200/2021"]}))
+    (d / "worldcover-2021-v200.json").write_text(
+        json.dumps({"release": "v200/2021", "pending": ["catalog"]}))
+    try:
+        publish_state.state_files(d)
+        check(False, "publish_state refuses a state with a pending rebuild")
+    except SystemExit:
+        check(True, "publish_state refuses a state with a pending rebuild")
+
+# The preflight refuses a placeholder root and a stale local overview.
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    (base / "catalog.json").write_text(json.dumps({"id": "example-catalog", "links": []}))
+    found = preflight.problems(base)
+    check(any("placeholder" in p for p in found), "the preflight refuses the template root")
+    (base / "catalog.json").write_text(json.dumps(
+        {"id": "esa-worldcover", "links": [{"rel": "child", "href": "./c/collection.json"}]}))
+    (base / "c").mkdir()
+    (base / "c" / "items.parquet").write_bytes(b"rows")
+    (base / "c" / "overview.tif").write_bytes(b"old")
+    (base / "c" / "collection.json").write_text(json.dumps({"id": "c", "assets": {
+        "items": {"href": "./items.parquet", "file:size": 4,
+                  "file:checksum": preflight.sha256_multihash(base / "c" / "items.parquet")},
+        "overview": {"href": "./overview.tif", "file:size": 3, "file:checksum": "1220" + "0" * 64},
+    }}))
+    found = preflight.problems(base)
+    check(len(found) == 1 and "overview.tif" in found[0], "the preflight refuses a stale overview")
+    (base / "c" / "overview.tif").unlink()
+    check(preflight.problems(base) == [], "a tree without a local overview passes the preflight")
 
 for tile, macro in {"N00E009": "S30E000", "N36E003": "N30E000", "S60W027": "S90W060",
                     "N81E048": "N30E000", "S57E177": "S90E120", "N27W180": "S30W180",
@@ -87,6 +160,37 @@ for tile, macro in {"N00E009": "S30E000", "N36E003": "N30E000", "S60W027": "S90W
     check(build_catalog.macrotile(tile) == macro, f"{tile} is in macrotile {macro}")
 
 check(build_catalog.coll_id("v200/2021") == "worldcover-2021-v200", "collection id")
+for tile, blk in {"N00E009": "S06E000", "N51E003": "N42E000", "S57E177": "S66E168",
+                  "N81W066": "N78W072"}.items():
+    check(build_catalog.block(tile) == blk, f"{tile} is in block {blk}")
+    check(build_catalog.macrotile(blk) == build_catalog.macrotile(tile),
+          f"block {blk} sits inside the macrotile of {tile}")
+
+# A release without the tiles the recipes prefer still builds its docs.
+fake = {"release": "v300/2024", "synced": "2026-01-01T00:00:00Z", "tiles": {
+    f"v300/2024/map/ESA_WorldCover_10m_2024_v300_{t}_Map.tif":
+        {"size": 1, "etag": "e", "last_modified": "2026-01-01T00:00:00Z", "sha256": "0" * 64}
+    for t in ("S03E033", "S06E036")}}
+rel = build_catalog.Release(fake, {})
+readme = build_catalog.collection_readme(rel, [rel])
+agents = build_catalog.collection_agents(rel, [rel])
+coll = build_catalog.collection_for(rel, [rel], Path("/nonexistent/thumbnail.png"))
+check("the centre of tile" in readme and "Brussels" not in readme,
+      "a release without the Brussels tile gets a quickstart at a tile it has")
+check("Amsterdam" not in agents and "S06E036" in agents or "S03E033" in agents,
+      "a release without the Amsterdam tile gets recipes on a tile it has")
+check(coll["id"] == "worldcover-2024-v300" and "sci:doi" not in coll,
+      "an unknown release builds a collection without a citation it does not have")
+
+row = build_catalog.absolute_links(
+    {"links": [{"rel": "root", "href": "../../../../catalog.json"},
+               {"rel": "parent", "href": "../catalog.json"}]},
+    "c/m/b/T/T.json")
+hrefs = {link["rel"]: link["href"] for link in row["links"]}
+check(hrefs["root"] == f"{build_catalog.PUBLIC}/catalog.json"
+      and hrefs["parent"] == f"{build_catalog.PUBLIC}/c/m/b/catalog.json"
+      and hrefs["self"] == f"{build_catalog.PUBLIC}/c/m/b/T/T.json",
+      "parquet rows carry absolute links that resolve to the same objects")
 
 if failures:
     sys.exit(1)

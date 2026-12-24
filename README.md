@@ -33,17 +33,27 @@ the InputQuality layer are out of scope.
 
 ## Build
 
+Prerequisites: Python 3.12, the GDAL command-line tools (`gdalwarp`, used for
+thumbnails; `apt install gdal-bin`), and Node.js for the STAC validator. The
+validator versions are the ones CI installs.
+
 ```bash
-uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
-.venv/bin/python tools/sync.py            # list, hash, overview, thumbnail, build
-python3 tests/run_all.py                  # gates on the full tree
-DOCS_BASE=catalog .venv/bin/python tests/test_doc_queries.py
+uv venv -p 3.12 .venv
+uv pip install -p .venv -r requirements.txt 'rashid>=0.5.2,<0.6.0'
+npm install --global stac-node-validator@2.0.0
+source .venv/bin/activate                 # puts rashid on PATH for the gates
+unset AWS_PROFILE                         # ESA's bucket is read anonymously
+python tools/sync.py                      # list, hash, overview, thumbnail, build
+python tests/run_all.py                   # gates on the full tree
+DOCS_BASE=catalog python tests/test_doc_queries.py
+python tools/validate_cogs.py             # rio cogeo validate on a tile sample
 ```
 
 A first run reads every tile once to hash it (about 248 GB from eu-central-1, at
 no cost to the reader, about 35 minutes at 16 parallel reads). To rebuild the
 tree from the published state instead, with no hashing:
-`.venv/bin/python tools/build_catalog.py --from-published`.
+`.venv/bin/python tools/build_catalog.py --from-published`. That replaces
+`work/state/` with the published state, which is authoritative.
 
 | Tool | Does |
 |---|---|
@@ -52,7 +62,9 @@ tree from the published state instead, with no hashing:
 | `tools/make_thumbnail.py` | Renders a release's framed thumbnail over Esri World Light Gray |
 | `tools/build_catalog.py` | Writes every STAC object, index, README, agent guide and style |
 | `tools/sync.py` | Runs the above for the releases that changed |
-| `tools/publish.py`, `tools/publish_state.py` | Upload the catalog, then the state |
+| `tools/preflight.py` | Refuses a publish of an unbuilt tree, a placeholder root, or a local file that does not match its metadata (publish.py runs it first) |
+| `tools/publish.py`, `tools/publish_state.py` | Upload the catalog, then the states the index lists |
+| `tools/validate_cogs.py` | Runs `rio cogeo validate` on a seeded sample of tiles per release |
 
 ## How this mirror stays current
 

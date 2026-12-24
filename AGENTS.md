@@ -43,20 +43,23 @@ this repository publishes.
 
 ### Edit the generator, not its output
 
-`tools/build_catalog.py` writes every STAC object, every collection and
-macrotile `README.md` and `AGENTS.md`, and the styles. Per-release facts
-(citation, accuracy, limitations, doc files) live in `tools/releases.json`,
-quoted from ESA's manuals. Only `catalog/README.md`, `catalog/AGENTS.md` and
-the thumbnails are not generated text. Item JSON, macrotile subcatalogs,
-`items.parquet` and `overview.tif` are git-ignored: they are built and
-published, never committed.
+`tools/build_catalog.py` writes every STAC object, every `README.md` and
+`AGENTS.md` under `catalog/` (the root ones from `root_readme()` and
+`root_agents()`), and the styles; `tools/make_thumbnail.py` renders the
+thumbnails. Nothing under `catalog/` is hand-written: edit the generator.
+Per-release facts (citation, accuracy, limitations, doc files) live in
+`tools/releases.json`, quoted from ESA's manuals. Item JSON, the macrotile
+and block subcatalogs, `items.parquet` and `overview.tif` are git-ignored:
+they are built and published, never committed.
 
 ### State
 
 `work/state/<collection>.json` holds each release's tile listing and the
 sha256 of every tile and doc; it is published at `sync/` in the bucket.
 `tools/build_catalog.py --from-published` rebuilds the whole tree from it, so a
-fresh clone needs no hashing. Never hand-edit a state file.
+fresh clone needs no hashing; it replaces `work/state/` with the published
+state. A state's `pending` field lists what a sync still has to rebuild.
+Never hand-edit a state file.
 
 ### Publishing
 
@@ -71,7 +74,9 @@ env -u AWS_PROFILE .venv/bin/python tools/publish.py --via-proxy --confirm \
   && env -u AWS_PROFILE .venv/bin/python tools/publish_state.py --via-proxy --confirm
 ```
 
-`tools/publish.py` uploads only changed files and never deletes. This
+`tools/publish.py` runs `tools/preflight.py` first, uploads only changed files
+and never deletes. `tools/publish_state.py` uploads only the states
+`releases.json` lists, and refuses one with a pending rebuild. This
 repository does not use `portolan push`.
 
 ### Validation

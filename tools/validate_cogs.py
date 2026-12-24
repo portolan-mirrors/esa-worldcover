@@ -29,10 +29,18 @@ def main() -> int:
     ap.add_argument("--per-release", type=int, default=20)
     ap.add_argument("--seed", type=int, default=104)
     args = ap.parse_args()
+    if args.per_release < 1:
+        ap.error("--per-release must be at least 1")
+    states = sorted((ROOT / "work" / "state").glob("worldcover-*.json"))
+    if not states:
+        raise SystemExit("no release state under work/state; run tools/sync.py or "
+                         "tools/build_catalog.py --from-published first")
     bad = 0
-    for path in sorted((ROOT / "work" / "state").glob("worldcover-*.json")):
+    for path in states:
         state = json.loads(path.read_text())
         keys = sorted(state["tiles"])
+        if not keys:
+            raise SystemExit(f"{path.name} lists no tile")
         sample = random.Random(args.seed).sample(keys, min(args.per_release, len(keys)))
         ok = 0
         for key in sample:

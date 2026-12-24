@@ -55,14 +55,14 @@ codes, counts = np.unique(a[a > 0], return_counts=True)
 print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})
 ```
 
-A window at full resolution (central Amsterdam, 0.02 x 0.02 degrees, about 1.4 km east to west and 2.2 km north to south):
+A window at full resolution (central Amsterdam, 0.02 x 0.02 degrees, about 1.4 km east to west and 2.2 km north to south, so 240 x 240 pixels):
 
 ```python
 import rasterio
 from rasterio.windows import from_bounds
 href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N51E003_Map.tif'
 with rasterio.open(href) as src:
-    w = from_bounds(4.88, 52.36, 4.90, 52.38, src.transform)
+    w = from_bounds(4.88, 52.36, 4.9, 52.38, src.transform)
     print(src.read(1, window=w).shape)
 ```
 

@@ -14,12 +14,43 @@ Run: .venv/bin/python tools/publish_state.py [--via-proxy] --confirm
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 import publish
 
 STATE = Path(__file__).resolve().parent.parent / "work" / "state"
+
+
+def state_files(state_dir: Path = STATE) -> list[Path]:
+    """The files to upload: the states releases.json lists, then the index.
+
+    Every listed state must exist, name the release it is listed for, and
+    carry no pending rebuild. A state the index does not list is not
+    uploaded. Raises SystemExit before any upload otherwise.
+    """
+    index_path = state_dir / "releases.json"
+    if not index_path.exists():
+        sys.exit(f"missing {index_path}; run tools/build_catalog.py first")
+    releases = json.loads(index_path.read_text()).get("releases")
+    if not releases:
+        sys.exit(f"{index_path} lists no release")
+    files = []
+    for rel in releases:
+        version, year = rel.split("/")
+        path = state_dir / f"worldcover-{year}-{version}.json"
+        if not path.exists():
+            sys.exit(f"{index_path} lists {rel}, but {path.name} is missing")
+        state = json.loads(path.read_text())
+        if state.get("release") != rel:
+            sys.exit(f"{path.name} describes {state.get('release')!r}, not {rel!r}")
+        if state.get("pending"):
+            sys.exit(f"{path.name} still waits for {state['pending']}; finish the sync first")
+        files.append(path)
+    # releases.json goes last, so a reader never finds a release listed
+    # whose state has not been uploaded yet.
+    return files + [index_path]
 
 
 def main() -> int:
@@ -32,12 +63,7 @@ def main() -> int:
     if args.via_proxy:
         config = publish.via_proxy(config)
     bucket, prefix = publish.split_s3_uri(config["write_prefix"])
-    files = sorted(STATE.glob("*.json"))
-    if not (STATE / "releases.json").exists():
-        sys.exit(f"missing {STATE / 'releases.json'}; run tools/build_catalog.py first")
-    # releases.json goes last, so a reader never finds a release listed
-    # whose state has not been uploaded yet.
-    files = [p for p in files if p.name != "releases.json"] + [STATE / "releases.json"]
+    files = state_files()
     for path in files:
         print(f"  {'upload' if args.confirm else 'would upload'}  "
               f"s3://{bucket}/{prefix}/sync/{path.name}")

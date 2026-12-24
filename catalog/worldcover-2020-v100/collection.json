@@ -324,9 +324,9 @@
     },
     {
       "rel": "via",
-      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/",
-      "type": "text/html",
-      "title": "The v100/2020/map/ folder in the s3://esa-worldcover bucket"
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/?list-type=2&prefix=v100/2020/map/",
+      "type": "application/xml",
+      "title": "Listing of the v100/2020/map/ folder in s3://esa-worldcover (S3 ListObjectsV2, first 1,000 keys)"
     },
     {
       "rel": "cite-as",
@@ -482,8 +482,8 @@
       ],
       "title": "Item index (stac-geoparquet)",
       "description": "Every item of this collection, one row per tile. Query this rather than crawling the item JSON.",
-      "file:size": 224066,
-      "file:checksum": "122038c7a0491c0a07b0f7e17440332bca3652967e035416be8ae610516733b1de9d"
+      "file:size": 242314,
+      "file:checksum": "1220e691593ddcf3d60310fd19f6b5fe865ac57397c7988f8e915911fa098aed70eb"
     },
     "overview": {
       "href": "./overview.tif",

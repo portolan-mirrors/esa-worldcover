@@ -25,7 +25,16 @@ from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_catalog import CLASSES  # noqa: E402
 from upstream import HTTPS, TILE_RE, WORKERS, write_json  # noqa: E402
+
+KNOWN_CODES = {c[0] for c in CLASSES}
+
+
+def legend_codes(tags: dict) -> set[int]:
+    """The class codes a tile's ``legend`` tag lists ("10  Tree cover" lines)."""
+    return {int(line.split()[0]) for line in tags.get("legend", "").splitlines()
+            if line.strip()}
 
 PX = 360            # pixels per 3 degree tile in the overview
 RES = 3 / PX        # 1/120 degree
@@ -60,6 +69,14 @@ def build(state: Path, out: Path) -> dict:
     def read(key: str):
         with rasterio.Env(**GDAL_ENV):
             with rasterio.open(f"/vsicurl/{HTTPS}/{key}") as src:
+                # Every tile is read here, so every tile's legend is checked:
+                # a tile describing other classes stops the build before the
+                # catalog publishes the old classification for it.
+                codes = legend_codes(src.tags())
+                if codes != KNOWN_CODES:
+                    raise SystemExit(f"{key}: legend lists codes {sorted(codes)}, the catalog "
+                                     f"knows {sorted(KNOWN_CODES)}; update CLASSES in "
+                                     "tools/build_catalog.py and the styles")
                 return key, src.read(1, out_shape=(PX, PX), resampling=Resampling.mode)
 
     with rasterio.Env(**GDAL_ENV), rasterio.open(f"/vsicurl/{HTTPS}/{first}") as src:

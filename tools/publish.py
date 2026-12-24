@@ -457,6 +457,16 @@ def main() -> int:
         print("\nEdit write_prefix and public_base in catalog.publish.yaml.")
         return 1
 
+    # The tree must be complete and its local data must match its metadata,
+    # or a fresh checkout or a stale overview could be published.
+    from preflight import problems
+    found = problems(ROOT / config["publish_dir"])
+    if found:
+        print("refusing to publish:", file=sys.stderr)
+        for problem in found:
+            print(f"  {problem}", file=sys.stderr)
+        return 1
+
     bucket, prefix = split_s3_uri(config["write_prefix"])
     uploads = collect_uploads(config)
     if not uploads:

@@ -147,24 +147,35 @@ def update_state(release: str, state_path: Path, hash_missing: bool = True,
         meta = {"size": head["ContentLength"], "etag": head["ETag"].strip('"'),
                 "last_modified": head["LastModified"].strftime("%Y-%m-%dT%H:%M:%SZ")}
         prev = old_docs.get(key)
-        if prev and prev["size"] == meta["size"] and prev["etag"] == meta["etag"]:
+        if prev and prev["size"] == meta["size"] and prev["etag"] == meta["etag"] \
+                and prev.get("sha256"):
             meta["sha256"] = prev["sha256"]
-        else:
+        elif hash_missing:
             meta["sha256"] = sha256_of(key, meta["size"])
         new_docs[key] = meta
     summary["docs_changed"] = sorted(k for k in new_docs if old_docs.get(k) != new_docs[k]) \
         + sorted(k for k in old_docs if k not in new_docs)
-    changed = bool(summary["added"] or summary["changed"] or summary["removed"]
-                   or summary["docs_changed"])
+    tiles_changed = bool(summary["added"] or summary["changed"] or summary["removed"])
+    changed = tiles_changed or bool(summary["docs_changed"])
     synced = prior.get("synced") if prior.get("synced") and not changed else \
         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    summary["tiles_changed"] = tiles_changed
     summary["any_change"] = changed
     state = dict(prior, release=release, synced=synced,
                  tiles=dict(sorted(new.items())), docs=dict(sorted(new_docs.items())))
-    if changed:
+    # What still has to be rebuilt from this state. tools/sync.py clears it
+    # only after the rebuild succeeded, so an interrupted run is finished by
+    # the next one without --force and without rehashing.
+    pending = set(prior.get("pending", []))
+    if tiles_changed:
         # The overview was built from the previous tiles; make_overview.py
-        # writes a new one into the state.
+        # writes a new one into the state. A doc-only change keeps it.
         state.pop("overview", None)
+        pending |= {"rasters", "catalog"}
+    elif changed:
+        pending.add("catalog")
+    if pending:
+        state["pending"] = sorted(pending)
     write_json(state_path, state)
     return summary
 

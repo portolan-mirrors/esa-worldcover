@@ -27,18 +27,25 @@ jobs:
       - name: Install tooling
         run: python -m pip install --quiet -r requirements.txt
 
-      # The tree rebuilt from the published state must equal git, and the
-      # published root and collections must equal the tracked files.
+      # The tree rebuilt from the published state must equal git, and every
+      # tracked file the publisher uploads (JSON, Markdown, styles,
+      # thumbnails; publish.py skips dotfiles) must equal its published copy.
       - name: Compare the publication with main
         run: |
           set -euo pipefail
           python tools/build_catalog.py --from-published
-          git diff --exit-code -- catalog/
+          drift=$(git status --porcelain --untracked-files=all -- catalog/)
+          if [ -n "$drift" ]; then echo "$drift"; exit 1; fi
           base=https://data.source.coop/portolan-mirrors/esa-worldcover
-          for f in catalog/catalog.json catalog/worldcover-*/collection.json; do
+          stale=0
+          for f in $(git ls-files catalog/ | grep -v '/\.'); do
             rel=${f#catalog/}
-            curl -sSf "$base/$rel" | cmp - "$f"
+            if ! curl -sSf "$base/$rel" | cmp -s - "$f"; then
+              echo "published copy differs from main: $rel"
+              stale=1
+            fi
           done
+          exit $stale
 
       - name: Run the documented queries
         run: python tests/test_doc_queries.py

@@ -9,10 +9,14 @@ One run:
    release's tiles: about 5,300 objects in a few list calls, anonymous.
 3. Compare each listing with its state on size and ETag. Hash only new or
    changed tiles and docs. A release with no change is not rebuilt.
-4. For each changed or new release: check the tile legend still matches the
-   catalog's classes, rebuild its overview and thumbnail.
-5. Rebuild the catalog tree (cheap and deterministic), so the gates and the
-   publish see the whole tree.
+4. For each release whose tiles changed, or that is new: rebuild its
+   overview (which checks every tile's legend against the catalog's classes)
+   and its thumbnail.
+5. When anything changed, rebuild the catalog tree (cheap and
+   deterministic), so the gates and the publish see the whole tree.
+
+What a release still needs is kept in its state as ``pending`` until the
+rebuild succeeded, so a run that failed half way is finished by the next one.
 
 It writes ``changed=true|false`` to ``$GITHUB_OUTPUT`` and a summary to
 ``work/sync/summary.json``. It never uploads: tools/publish.py and
@@ -29,8 +33,6 @@ import json
 import os
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,38 +45,6 @@ SUMMARY = ROOT / "work" / "sync" / "summary.json"
 PY = sys.executable
 
 
-def fetch_published() -> None:
-    """Copy the published states into work/state; a first run finds none."""
-    STATE.mkdir(parents=True, exist_ok=True)
-    base = f"{build_catalog.PUBLIC}/sync"
-    try:
-        index = json.loads(urllib.request.urlopen(f"{base}/releases.json", timeout=60).read())
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            print("no published state: every release is new")
-            return
-        raise
-    for rel in index["releases"]:
-        data = urllib.request.urlopen(f"{base}/{build_catalog.coll_id(rel)}.json",
-                                      timeout=120).read()
-        (STATE / f"{build_catalog.coll_id(rel)}.json").write_bytes(data)
-
-
-def check_legend(release: str, state: dict) -> None:
-    """Stop when a release's tiles describe classes the catalog does not know."""
-    import rasterio
-    key = next(iter(state["tiles"]))
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), \
-            rasterio.open(f"/vsicurl/{upstream.HTTPS}/{key}") as src:
-        legend = src.tags().get("legend", "")
-    codes = {int(line.split()[0]) for line in legend.strip().splitlines() if line.strip()}
-    known = {c[0] for c in build_catalog.CLASSES}
-    if codes != known:
-        raise SystemExit(f"{release}: the tile legend lists codes {sorted(codes)}, the catalog "
-                         f"knows {sorted(known)}. Update CLASSES in tools/build_catalog.py "
-                         "and the styles, then rerun with --force.")
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--from-published", action="store_true")
@@ -82,12 +52,13 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.from_published:
-        fetch_published()
+        published = build_catalog.download_published(missing_ok=True)
+        print(f"published baseline: {published or 'none, every release is new'}")
     facts = json.loads((ROOT / "tools" / "releases.json").read_text())
     found = upstream.releases()
     if not found:
         raise SystemExit("the bucket listing shows no release; refusing to continue")
-    summaries, rebuild = [], []
+    summaries, todo = [], {}
     for r in found:
         key = f"{r['version']}/{r['year']}"
         path = STATE / f"{build_catalog.coll_id(key)}.json"
@@ -95,11 +66,16 @@ def main() -> int:
         docs = [d["key"] for d in facts.get(key, {}).get("docs", [])]
         s = upstream.update_state(key, path, docs=docs)
         state = json.loads(path.read_text())
-        s.update(new_release=is_new, known=key in facts)
-        if args.force or s["any_change"] or "overview" not in state:
-            check_legend(key, state)
-            rebuild.append(key)
-        summaries.append({k: (len(v) if isinstance(v, list) else v) for k, v in s.items()})
+        pending = set(state.get("pending", []))
+        if args.force:
+            pending |= {"rasters", "catalog"}
+        if "overview" not in state:
+            pending |= {"rasters", "catalog"}
+        if pending:
+            todo[key] = pending
+        s.update(new_release=is_new, known=key in facts, pending=sorted(pending))
+        summaries.append({k: (len(v) if isinstance(v, list) and k != "pending" else v)
+                          for k, v in s.items()})
         print(json.dumps(summaries[-1]), flush=True)
 
     published = {p.stem for p in STATE.glob("worldcover-*.json")}
@@ -109,7 +85,9 @@ def main() -> int:
         # A release ESA removes stays in the catalog at its last state.
         print(f"releases no longer in the bucket, kept as published: {gone}")
 
-    for key in rebuild:
+    for key, pending in todo.items():
+        if "rasters" not in pending:
+            continue
         cid = build_catalog.coll_id(key)
         cdir = build_catalog.CATALOG / cid
         subprocess.run([PY, str(ROOT / "tools" / "make_overview.py"),
@@ -117,18 +95,24 @@ def main() -> int:
                         "--out", str(cdir / "overview.tif")], check=True)
         subprocess.run([PY, str(ROOT / "tools" / "make_thumbnail.py"), str(cdir)], check=True)
 
-    changed = bool(rebuild)
+    changed = bool(todo)
     if changed:
         build_catalog.build()
+        # Only now is the rebuild complete: clear what each release waited for.
+        for key in todo:
+            path = STATE / f"{build_catalog.coll_id(key)}.json"
+            state = json.loads(path.read_text())
+            state.pop("pending", None)
+            upstream.write_json(path, state)
     SUMMARY.parent.mkdir(parents=True, exist_ok=True)
-    SUMMARY.write_text(json.dumps({"changed": changed, "rebuilt": rebuild,
+    SUMMARY.write_text(json.dumps({"changed": changed, "rebuilt": sorted(todo),
                                    "releases": summaries, "removed_releases": gone,
                                    "unknown_releases": [s["release"] for s in summaries
                                                         if not s["known"]]}, indent=1))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             out.write(f"changed={'true' if changed else 'false'}\n")
-    print(f"changed={changed} rebuilt={rebuild}")
+    print(f"changed={changed} rebuilt={sorted(todo)}")
     return 0
 
 

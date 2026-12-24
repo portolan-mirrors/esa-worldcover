@@ -1,0 +1,86 @@
+"""Refuse to publish a catalog tree that is not complete and self-consistent.
+
+tools/publish.py calls ``problems()`` before any upload, dry run included:
+
+* the root is the WorldCover catalog, not the template placeholder, and no
+  ``TODO(setup)`` survives in the root documents;
+* every child collection has its generated ``items.parquet``, and its bytes
+  match the collection's ``items`` asset;
+* a local ``overview.tif`` or ``thumbnail.png`` matches the size and sha256
+  its collection declares. A collection built from the published state has
+  no local overview, which is fine: nothing is uploaded for it, and the
+  published file is the one the state describes.
+
+    python tools/preflight.py      # prints the problems, exits 1 if any
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECKED_ASSETS = ("items", "overview", "thumbnail", "style")
+PLACEHOLDER_IDS = {"example-catalog"}
+
+
+def sha256_multihash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return "1220" + digest.hexdigest()
+
+
+def problems(base: Path) -> list[str]:
+    out = []
+    root_path = base / "catalog.json"
+    if not root_path.exists():
+        return [f"{root_path} is missing"]
+    root = json.loads(root_path.read_text())
+    if root.get("id") in PLACEHOLDER_IDS:
+        out.append(f"the root catalog is the template placeholder {root['id']!r}")
+    for name in ("catalog.json", "README.md", "AGENTS.md"):
+        path = base / name
+        if path.exists() and "TODO(setup)" in path.read_text():
+            out.append(f"{name} still holds TODO(setup)")
+    children = [link["href"] for link in root.get("links", []) if link.get("rel") == "child"]
+    if not children:
+        out.append("the root catalog has no child collection; build the tree first")
+    for href in children:
+        cpath = (base / href).resolve()
+        if not cpath.exists():
+            out.append(f"child {href} is missing")
+            continue
+        coll = json.loads(cpath.read_text())
+        for key in CHECKED_ASSETS:
+            asset = coll.get("assets", {}).get(key)
+            if not asset or "://" in asset["href"]:
+                continue
+            local = (cpath.parent / asset["href"]).resolve()
+            if not local.exists():
+                if key == "items":
+                    out.append(f"{coll['id']}: items.parquet is missing; build the tree first")
+                continue
+            size = local.stat().st_size
+            if asset.get("file:size") not in (None, size):
+                out.append(f"{coll['id']}: {asset['href']} is {size} bytes, the collection "
+                           f"declares {asset['file:size']}")
+            elif asset.get("file:checksum") and \
+                    asset["file:checksum"] != sha256_multihash(local):
+                out.append(f"{coll['id']}: {asset['href']} does not match the declared "
+                           "file:checksum (a stale local copy?)")
+    return out
+
+
+def main() -> int:
+    found = problems(ROOT / "catalog")
+    for p in found:
+        print(f"FAIL {p}")
+    if not found:
+        print("preflight ok")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

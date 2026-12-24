@@ -52,7 +52,7 @@ con.sql("INSTALL spatial; LOAD spatial;")
 href = con.execute("""
     SELECT assets.map.href
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet')
-    WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- Brussels
+    WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- central Brussels
 """).fetchone()[0]
 with rasterio.open(href) as src:
     code = next(src.sample([(4.35, 50.85)]))[0]
@@ -78,12 +78,12 @@ ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-centra
 Limits of this mirror:
 
 - ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, rasterio, QGIS and other desktop or server tools can. The overview is hosted here with CORS for browsers.
-- The overview is a 1 km mode resample: each overview pixel takes the most common class of the pixels it covers, so classes that cover small patches, such as built-up and mangroves, can shrink or disappear in it. Do not compute areas from it.
+- The overview is a 1 km mode resample of each tile's internal 1125 px overview, not of the 10 m pixels, so an overview pixel need not hold the majority class of the 10 m pixels under it. Classes that cover small patches, such as built-up and mangroves, can shrink or disappear in it. Do not compute areas from it.
 - Only the Map layer is cataloged. The InputQuality layer that the PUM describes is not in the bucket for this release (the v200 `inputquality/` folder holds one tile). The Sentinel-1 and Sentinel-2 composites in `s3://esa-worldcover-s1` and `s3://esa-worldcover-s2` are out of scope.
 
 ## Provenance
 
-Source: `s3://esa-worldcover/v100/2020/map/` (eu-central-1), listed anonymously. Each item's `file:checksum` is the sha256 of one full read of the tile, because the bucket's ETags are multipart and are not digests. The geometry and `proj:transform` come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per tile). The collection's `updated` is the time of the last sync that found a change, and `worldcover:source_updated` is the newest LastModified in ESA's listing. A weekly job keeps the catalog current; see the [repository](https://github.com/portolan-mirrors/esa-worldcover#how-this-mirror-stays-current).
+Source: `s3://esa-worldcover/v100/2020/map/` (eu-central-1), listed anonymously. Each item's `file:checksum` is the sha256 of one full read of the tile: most of the bucket's ETags are multipart (`<md5>-<parts>`), so an ETag is not a digest of the file. The geometry and `proj:transform` come from the tile name and ESA's grid (1/12000 degree pixels, 36000 x 36000 per tile). The collection's `updated` is the time of the last sync that found a change, and `worldcover:source_updated` is the newest LastModified in ESA's listing. A weekly job keeps the catalog current; see the [repository](https://github.com/portolan-mirrors/esa-worldcover#how-this-mirror-stays-current).
 
 ## License and citation
 

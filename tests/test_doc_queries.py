@@ -5,8 +5,9 @@ an empty result.
 The docs under catalog/ are the only copy of the queries: this reads them
 from the Markdown. SQL runs in DuckDB (with httpfs and spatial), Python in a
 subprocess with this interpreter. A fence preceded by ``<!-- no-rows -->``
-may return no rows. The macrotile guides share one query shape, so only the
-first macrotile of each collection runs.
+may return no rows. The macrotile guides share one query shape and the block
+guides another, so the first macrotile and the first block of each
+collection run. Their queries must return exactly the tiles of that folder.
 
     python tests/test_doc_queries.py              # against the published URLs
     DOCS_BASE=catalog python tests/test_doc_queries.py   # before publishing
@@ -31,9 +32,21 @@ def docs() -> list[Path]:
     for coll in sorted(CATALOG.glob("*/collection.json")):
         cdir = coll.parent
         out += [cdir / "README.md", cdir / "AGENTS.md"]
-        macros = sorted(cdir.glob("*/AGENTS.md"))
-        out += macros[:1]
+        out += sorted(cdir.glob("*/AGENTS.md"))[:1]
+        out += sorted(cdir.glob("*/*/AGENTS.md"))[:1]
     return [p for p in out if p.exists()]
+
+
+def folder_tiles(guide: Path) -> set[str] | None:
+    """The tile ids a macrotile or block folder holds, or None for other docs."""
+    cat = guide.parent / "catalog.json"
+    if not cat.exists() or guide.parent == CATALOG:
+        return None
+    ids = set()
+    for p in guide.parent.rglob("*.json"):
+        if p.stem == p.parent.name:
+            ids.add(p.stem)
+    return ids
 
 
 def localize(code: str, lang: str) -> str:
@@ -45,19 +58,18 @@ def localize(code: str, lang: str) -> str:
     return code.replace(PUBLIC, local if lang == "sql" else f"file://{local}")
 
 
-def run_sql(code: str) -> int:
+def run_sql(code: str) -> list:
     con = duckdb.connect()
     con.sql("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;")
     statements = [s.strip() for s in code.split(";") if s.strip()
                   and not all(line.strip().startswith("--") for line in s.strip().splitlines())]
-    rows = 0
+    result = []
     for stmt in statements:
         rel = con.sql(stmt)
         if rel is not None:
             result = rel.fetchall()
-            rows = len(result)
             print("    " + repr(result[:3])[:300])
-    return rows
+    return result
 
 
 def run_python(code: str) -> int:
@@ -77,14 +89,24 @@ for path in docs():
         print(f"run {where}")
         ran += 1
         try:
-            rows = run_sql(code) if lang == "sql" else run_python(code)
+            if lang == "sql":
+                result = run_sql(code)
+                rows = len(result)
+            else:
+                rows = run_python(code)
         except Exception as exc:  # noqa: BLE001 - report every failing fence
             failures.append(f"{where}: {exc}")
             continue
         if rows == 0 and not allow_empty:
             failures.append(f"{where}: returned no rows")
+        expected = folder_tiles(path) if lang == "sql" else None
+        if expected is not None and {r[0] for r in result} != expected:
+            failures.append(f"{where}: returned {len(result)} tiles, the folder holds "
+                            f"{len(expected)}")
 
 print(f"\n{ran} fence(s) run")
+if ran == 0:
+    failures.append("no SQL or Python fence found under catalog/")
 if failures:
     print("\n".join(f"FAIL {f}" for f in failures))
     sys.exit(1)

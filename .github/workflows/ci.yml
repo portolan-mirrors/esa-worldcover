@@ -35,13 +35,14 @@ jobs:
       # The item JSON, subcatalogs and items.parquet are generated, not
       # committed. Rebuild them from the release states the published catalog
       # was built from (the bucket's sync/ folder), so the gates see the full
-      # tree. The build must not change any tracked file: if it does, the
-      # tracked metadata and the published state disagree.
+      # tree. The build must not change, add or remove any file git should
+      # track: if it does, the tracked metadata and the published state
+      # disagree. git-ignored generated files do not count.
       - name: Build the tree from the published state
         run: |
           python tools/build_catalog.py --from-published
-          git status --porcelain -- catalog/
-          git diff --exit-code -- catalog/
+          drift=$(git status --porcelain --untracked-files=all -- catalog/)
+          if [ -n "$drift" ]; then echo "$drift"; git diff -- catalog/ | head -200; exit 1; fi
 
       # CI_LIGHT exempts asset hrefs with a data suffix (overview.tif) from
       # the link check: the overviews live in the bucket, not in git.
