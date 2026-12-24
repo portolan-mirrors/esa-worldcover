@@ -18,7 +18,7 @@ from rasterio.enums import ColorInterp
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from make_overview import write_rgba  # noqa: E402
+from make_overview import class_histogram, write_rgba  # noqa: E402
 
 failures = []
 
@@ -53,6 +53,10 @@ check(abs(float(stats[0]["STATISTICS_VALID_PERCENT"]) - 100 * 4 / 6) < 1e-3,
 check(abs(float(stats[3]["STATISTICS_MEAN"]) - 255 * 4 / 6) < 1e-4
       and stats[3]["STATISTICS_VALID_PERCENT"] == "100.0000",
       "alpha statistics count every pixel")
+
+big = np.random.default_rng(104).choice(np.array([0, 10, 20, 80], np.uint8), size=(1300, 7))
+check(np.array_equal(class_histogram(big, rows=512), np.bincount(big.ravel(), minlength=256)),
+      "the sliced histogram equals a whole-grid count")
 
 if failures:
     sys.exit(1)

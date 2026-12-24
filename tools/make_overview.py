@@ -85,6 +85,15 @@ def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out:
             dst.update_tags(band, **stats)
 
 
+def class_histogram(grid: np.ndarray, rows: int = 512) -> np.ndarray:
+    """Pixel count of each code 0..255, accumulated over row slices so that
+    bincount's integer copy stays small (a whole grid would be about 6 GB)."""
+    counts = np.zeros(256, np.int64)
+    for start in range(0, grid.shape[0], rows):
+        counts += np.bincount(grid[start:start + rows].ravel(), minlength=256)
+    return counts
+
+
 def rgba_statistics(grid: np.ndarray, lut: np.ndarray) -> list[dict]:
     """GDAL STATISTICS_* metadata of each RGBA band, from a class histogram.
 
@@ -92,7 +101,7 @@ def rgba_statistics(grid: np.ndarray, lut: np.ndarray) -> list[dict]:
     as GDAL does for a band with a mask; the alpha band over every pixel. The
     histogram keeps memory to 256 counts instead of full-grid float copies.
     """
-    counts = np.bincount(grid.ravel(), minlength=256).astype(np.float64)
+    counts = class_histogram(grid).astype(np.float64)
     total = counts.sum()
     valid = counts.copy()
     valid[0] = 0
@@ -158,9 +167,9 @@ def build(state: Path, out: Path) -> dict:
         "legend": tags.get("legend", ""),
         "resampling": "mode from each tile's internal overview",
         "copyright": tags.get("copyright", "")})
-    values, counts = np.unique(grid, return_counts=True)
+    counts = class_histogram(grid)
     return {"bbox": [west, south, east, north], "shape": [height, width],
-            "classes": {int(v): int(c) for v, c in zip(values, counts)}}
+            "classes": {int(v): int(c) for v, c in enumerate(counts) if c}}
 
 
 def main() -> int:
