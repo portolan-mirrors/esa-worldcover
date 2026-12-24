@@ -80,25 +80,25 @@ Overall accuracy (%) by continent, from ESA's PUM v2.0, Table 4:
 
 Where ESA's validation found the errors (quoted):
 
-- "The lower accuracy for Oceania could be due to high shrubland vs grassland and trees vs grassland confusions in the open woodlands of Australia. Similarly, high shrubland vs trees and grassland vs trees confusions in Siberian temperate tundra regions could explain the lower overall accuracy in Eurasia." ([PVR v2.0, section 3.1](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
-- "In this area, although slightly better compared to v100, v200 underestimates shrubland areas in the natural parks and open spaces." ([PVR v2.0, section 3.2](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
+- "The lower accuracy for Oceania could be due to high shrubland vs grassland and trees vs grassland confusions in the open woodlands of Australia. Similarly, high shrubland vs trees and grassland vs trees confusions in Siberian temperate tundra regions could explain the lower overall accuracy in Eurasia." ([PVR v2.0, section 3.1, page 16](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=16))
+- Midland, Texas, USA (Figure 7-1): "In this area, although slightly better compared to v100, v200 underestimates shrubland areas in the natural parks and open spaces." ([PVR v2.0, section 3.2, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=17))
 
-To weigh a result, use the accuracy of the continent it falls in rather than the global figure.
+Overall accuracy covers all classes together, and one class can be far less accurate: in Europe, the 2021 v200 map's shrubland has a user's accuracy of 36.4 ± 8.0% ([PVR v2.0, Table A2.2, page 27](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=27)). For one class in one region, use the confusion matrices per continent in the release's validation report. A latitude-weighted pixel count gives the mapped area of a class, not an area corrected for classification errors.
 
 ## Uses
 
 Suited to:
 
-- what ESA's validation shows this map capturing, such as: "In Figure 8-1, forest clearings in Mato Grosso, Brazil are correctly depicted" ([PVR v2.0, section 3.2 (Figure 8)](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
-- what ESA's validation shows this map capturing, such as: "areas that were continuously flooded in 2021 were mapped correctly as water in the WorldCover 2021 v200, while the rest was mapped as bare/sparse vegetation since the flooding was temporary." ([PVR v2.0, section 3.2 (Figure 8)](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
-- class areas for a region, provided the pixel counts are weighted by latitude (see the [agent guide](AGENTS.md)) and read against the continental accuracy above;
+- what ESA's validation shows this map capturing: Mato Grosso, Brazil (Figure 8-1): "In Figure 8-1, forest clearings in Mato Grosso, Brazil are correctly depicted" ([PVR v2.0, section 3.2 (Figure 8), page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=19));
+- what ESA's validation shows this map capturing: Sua Pan, Botswana (Figure 8-4): "areas that were continuously flooded in 2021 were mapped correctly as water in the WorldCover 2021 v200, while the rest was mapped as bare/sparse vegetation since the flooding was temporary." ([PVR v2.0, section 3.2 (Figure 8), page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=19));
+- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [agent guide](AGENTS.md)), read against the accuracy above;
 - a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.
 
 Not suited to:
 
-- change detection between releases: ESA, "the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify changes in land cover" ([PVR v2.0, section 5](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf));
+- change detection between releases: ESA, "the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify changes in land cover" ([PVR v2.0, section 5, page 23](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=23));
 - areas from unweighted pixel counts, or from the overview;
-- analysis of ESA's web map service images: ESA says they "are not suitable for analysis as the data are represented only as RGB images" ([Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf), section 5.3.1).
+- analysis of ESA's web map service images: ESA says they "are not suitable for analysis as the data are represented only as RGB images" ([Product User Manual, section 5.3.1, page 20](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=20)).
 
 ## Known limitations
 

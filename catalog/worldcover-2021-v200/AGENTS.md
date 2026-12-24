@@ -1,6 +1,6 @@
 # Agent guide: ESA WorldCover 10 m 2021 (v200)
 
-ESA's statements are quoted with their source; the rest is read from the bucket listing and the tiles.
+ESA's statements are quoted with their source. The rest describes the tiles as this mirror read them, and how this mirror catalogs them.
 
 ## Shape of the data
 

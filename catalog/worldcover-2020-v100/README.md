@@ -80,24 +80,24 @@ Overall accuracy (%) by continent, from ESA's PUM v1.0, Table 3:
 
 Where ESA's validation found the errors (quoted):
 
-- "The lower accuracy for Oceania could be due to high shrubland and grassland confusions in the open shrublands of Australia." ([PUM v1.0, section 6](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf))
-- "WorldCover v100 previously overestimated cropland in the suburban areas significantly." ([PVR v2.0, section 3.2, on this release](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
-- "This high altitude region (> 2000m above sea level) had an overestimation of lichen/moss class in the WorldCover 2020 v100." ([PVR v2.0, section 3.2, on this release](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf))
+- "The lower accuracy for Oceania could be due to high shrubland and grassland confusions in the open shrublands of Australia." ([PUM v1.0, section 6, page 21](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf#page=21))
+- Midland, Texas, USA (Figure 7-1): "WorldCover v100 previously overestimated cropland in the suburban areas significantly." ([PVR v2.0, section 3.2, on this release, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=17))
+- Khangai mountains, Mongolia (Figure 7-5): "This high altitude region (> 2000m above sea level) had an overestimation of lichen/moss class in the WorldCover 2020 v100." ([PVR v2.0, section 3.2, on this release, page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=19))
 
-To weigh a result, use the accuracy of the continent it falls in rather than the global figure.
+Overall accuracy covers all classes together, and one class can be far less accurate: in Europe, the 2021 v200 map's shrubland has a user's accuracy of 36.4 ± 8.0% ([PVR v2.0, Table A2.2, page 27](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=27)). For one class in one region, use the confusion matrices per continent in the release's validation report. A latitude-weighted pixel count gives the mapped area of a class, not an area corrected for classification errors.
 
 ## Uses
 
 Suited to:
 
-- class areas for a region, provided the pixel counts are weighted by latitude (see the [agent guide](AGENTS.md)) and read against the continental accuracy above;
+- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [agent guide](AGENTS.md)), read against the accuracy above;
 - a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.
 
 Not suited to:
 
-- change detection between releases: ESA, "the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify changes in land cover" ([PVR v2.0, section 5](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf));
+- change detection between releases: ESA, "the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify changes in land cover" ([PVR v2.0, section 5, page 23](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=23));
 - areas from unweighted pixel counts, or from the overview;
-- analysis of ESA's web map service images: ESA says they "are not suitable for analysis as the data are represented only as RGB images" ([Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf), section 5.3.1).
+- analysis of ESA's web map service images: ESA says they "are not suitable for analysis as the data are represented only as RGB images" ([Product User Manual, section 5.3.1, page 18](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf#page=18)).
 
 ## Known limitations
 

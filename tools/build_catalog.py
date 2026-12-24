@@ -490,6 +490,13 @@ THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
 # Places the recipes use when the release has their tiles: (tile, lon, lat,
 # place). The point's class was read from both releases before it was
 # written down (50, built-up), and tests/test_doc_queries.py reruns it.
+def quote_line(e: dict) -> str:
+    """A quoted ESA statement with its place and a link to its PDF page."""
+    link = f"[{e['where']}, page {e['page']}]({HTTPS}/{e['key']}#page={e['page']})"
+    place = f"{e['context']}: " if e.get("context") else ""
+    return f"{place}\"{e['quote']}\" ({link})"
+
+
 RELEASE_WARNING = ("the WorldCover v100 for 2020 and v200 for 2021 cannot be compared to identify "
                    "changes in land cover")
 POINT = ("N48E003", 4.35, 50.85, "central Brussels", 50)
@@ -659,26 +666,42 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         lines += [""]
     if f.get("biases"):
         lines += ["Where ESA's validation found the errors (quoted):", ""]
-        lines += [f"- \"{b['quote']}\" ([{b['where']}]({HTTPS}/{b['key']}))" for b in f["biases"]]
-        lines += ["", "To weigh a result, use the accuracy of the continent it falls in rather than "
-                  "the global figure.", ""]
+        lines += [f"- {quote_line(b)}" for b in f["biases"]]
+        lines += [""]
+    if f.get("accuracy"):
+        lines += [
+            "Overall accuracy covers all classes together, and one class can be far less "
+            "accurate: in Europe, the 2021 v200 map's shrubland has a user's accuracy of "
+            f"36.4 ± 8.0% ([PVR v2.0, Table A2.2, page 27]"
+            f"({HTTPS}/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=27)). "
+            "For one class in one region, use the confusion matrices per continent in the "
+            "release's validation report. A latitude-weighted pixel count gives the mapped area "
+            "of a class, not an area corrected for classification errors.", ""]
     lines += ["## Uses", ""]
     lines += ["Suited to:", ""]
     if f.get("uses"):
-        lines += [f"- what ESA's validation shows this map capturing, such as: \"{u['quote']}\" "
-                  f"([{u['where']}]({HTTPS}/{u['key']}))" for u in f["uses"]]
+        lines += [f"- what ESA's validation shows this map capturing: {quote_line(u)};"
+                  for u in f["uses"]]
     lines += [
-        "- class areas for a region, provided the pixel counts are weighted by latitude (see the "
-        "[agent guide](AGENTS.md)) and read against the continental accuracy above;",
+        "- the mapped area of a class in a region, with pixel counts weighted by latitude (see "
+        "the [agent guide](AGENTS.md))"
+        + (", read against the accuracy above;" if f.get("accuracy") else ";"),
         "- a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.",
         "",
         "Not suited to:",
         "",
         f"- change detection between releases: ESA, \"{RELEASE_WARNING}\" "
-        f"([PVR v2.0, section 5]({HTTPS}/v200/2021/docs/WorldCover_PVR_V2.0.pdf));",
-        "- areas from unweighted pixel counts, or from the overview;",
-        "- analysis of ESA's web map service images: ESA says they \"are not suitable for "
-        f"analysis as the data are represented only as RGB images\" ({pum_link}, section 5.3.1).",
+        f"([PVR v2.0, section 5, page 23]({HTTPS}/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=23));",
+        "- areas from unweighted pixel counts, or from the overview"
+        + (";" if pum and f.get("pum_wms_page") else "."),
+    ]
+    if pum and f.get("pum_wms_page"):
+        page = f["pum_wms_page"]
+        lines += [
+            "- analysis of ESA's web map service images: ESA says they \"are not suitable for "
+            "analysis as the data are represented only as RGB images\" ([Product User Manual, "
+            f"section 5.3.1, page {page}]({HTTPS}/{pum['key']}#page={page}))."]
+    lines += [
         "",
         "## Known limitations",
         "",
@@ -737,8 +760,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
     lines = [
         f"# Agent guide: {rel.title}",
         "",
-        "ESA's statements are quoted with their source; the rest is read from the bucket "
-        "listing and the tiles.",
+        "ESA's statements are quoted with their source. The rest describes the tiles as this "
+        "mirror read them, and how this mirror catalogs them.",
         "",
         "## Shape of the data",
         "",
@@ -998,7 +1021,8 @@ def root_agents(rels: list[Release]) -> str:
     return "\n".join([
         "# Agent guide: ESA WorldCover 10 m",
         "",
-        "ESA's statements are quoted with their source; the rest is read from the bucket listing and the tiles.",
+        "ESA's statements are quoted with their source. The rest describes the tiles as this "
+        "mirror read them, and how this mirror catalogs them.",
         f"The root is <{PUBLIC}/catalog.json>.",
         "",
         "## What this catalog holds",

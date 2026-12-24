@@ -116,19 +116,25 @@
       {
         "where": "PUM v1.0, section 6",
         "quote": "The lower accuracy for Oceania could be due to high shrubland and grassland confusions in the open shrublands of Australia.",
-        "key": "v100/2020/docs/WorldCover_PUM_V1.0.pdf"
+        "key": "v100/2020/docs/WorldCover_PUM_V1.0.pdf",
+        "page": 21
       },
       {
         "where": "PVR v2.0, section 3.2, on this release",
         "quote": "WorldCover v100 previously overestimated cropland in the suburban areas significantly.",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 17,
+        "context": "Midland, Texas, USA (Figure 7-1)"
       },
       {
         "where": "PVR v2.0, section 3.2, on this release",
         "quote": "This high altitude region (> 2000m above sea level) had an overestimation of lichen/moss class in the WorldCover 2020 v100.",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 19,
+        "context": "Khangai mountains, Mongolia (Figure 7-5)"
       }
-    ]
+    ],
+    "pum_wms_page": 18
   },
   "v200/2021": {
     "released": "on 28 October 2022",
@@ -215,25 +221,33 @@
       {
         "where": "PVR v2.0, section 3.1",
         "quote": "The lower accuracy for Oceania could be due to high shrubland vs grassland and trees vs grassland confusions in the open woodlands of Australia. Similarly, high shrubland vs trees and grassland vs trees confusions in Siberian temperate tundra regions could explain the lower overall accuracy in Eurasia.",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 16
       },
       {
         "where": "PVR v2.0, section 3.2",
         "quote": "In this area, although slightly better compared to v100, v200 underestimates shrubland areas in the natural parks and open spaces.",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 17,
+        "context": "Midland, Texas, USA (Figure 7-1)"
       }
     ],
     "uses": [
       {
         "where": "PVR v2.0, section 3.2 (Figure 8)",
         "quote": "In Figure 8-1, forest clearings in Mato Grosso, Brazil are correctly depicted",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 19,
+        "context": "Mato Grosso, Brazil (Figure 8-1)"
       },
       {
         "where": "PVR v2.0, section 3.2 (Figure 8)",
         "quote": "areas that were continuously flooded in 2021 were mapped correctly as water in the WorldCover 2021 v200, while the rest was mapped as bare/sparse vegetation since the flooding was temporary.",
-        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf"
+        "key": "v200/2021/docs/WorldCover_PVR_V2.0.pdf",
+        "page": 19,
+        "context": "Sua Pan, Botswana (Figure 8-4)"
       }
-    ]
+    ],
+    "pum_wms_page": 20
   }
 }
