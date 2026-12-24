@@ -223,9 +223,11 @@ with tempfile.TemporaryDirectory() as tmp:
     (base / "c" / "collection.json").write_text(json.dumps({"id": "c", "assets": {
         "items": {"href": "https://example.org/items.parquet"},
         "overview": {"href": "https://example.org/overview.tif"},
-        "pum": {"href": "./styles/"}}}))
-    check(any("pum asset points at ./styles/" in p for p in preflight.problems(base)),
-          "the preflight refuses a document asset that points at a folder")
+        "pum": {"href": "./styles/"}, "pvr": {"href": "./missing/../styles/"}}}))
+    found = preflight.problems(base)
+    check(any("pum asset points at ./styles/" in p for p in found)
+          and any("pvr asset points at" in p for p in found),
+          "the preflight refuses a document asset that points at a folder, however spelled")
 
 # A failed download keeps the previous baseline; a partial one is refused.
 with tempfile.TemporaryDirectory() as tmp:
@@ -275,7 +277,15 @@ with tempfile.TemporaryDirectory() as tmp:
         served["releases.json"] = good_index
         for bad in ({"release": "v200/2021", "tiles": {}},
                     dict(buildable("v200/2021"), synced=None),
-                    {"release": "v200/2021", "synced": "x", "tiles": {"v200/2021/map/x.tif": {}}}):
+                    {"release": "v200/2021", "synced": "x", "tiles": {"v200/2021/map/x.tif": {}}},
+                    dict(buildable("v200/2021"), overview={"size": 1}),
+                    dict(buildable("v200/2021"), docs=None),
+                    {**buildable("v200/2021"), "tiles": {
+                        k: dict(v, sha256=int("1" * 64), last_modified="x", size=True)
+                        for k, v in buildable("v200/2021")["tiles"].items()}},
+                    {**buildable("v200/2021"), "tiles": {
+                        "v200/2021/map/ESA_WorldCover_10m_2020_v100_N00E009_Map.tif":
+                            next(iter(buildable("v200/2021")["tiles"].values()))}}):
             served["worldcover-2021-v200.json"] = bad
             try:
                 build_catalog.download_published()

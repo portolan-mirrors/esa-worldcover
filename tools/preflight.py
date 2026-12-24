@@ -79,7 +79,9 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
         # No local asset may point at a folder: it would publish a broken link.
         for key, asset in assets.items():
             if "://" not in asset["href"]:
-                target = cpath.parent / asset["href"]
+                # Resolved, as in the checks below, so ./x/../styles/ is
+                # seen as the folder it names.
+                target = (cpath.parent / asset["href"]).resolve()
                 if target.exists() and not target.is_file():
                     out.append(f"{coll['id']}: the {key} asset points at {asset['href']}, "
                                "which is not a file")

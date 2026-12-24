@@ -22,6 +22,7 @@ here and published, never committed. Running it twice gives identical bytes.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import math
@@ -1062,30 +1063,104 @@ def root_catalog(rels: list[Release]) -> dict:
 
 # ---------------------------------------------------------------- build
 
+UTC_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
+
+
+def is_utc_time(value) -> bool:
+    if not (isinstance(value, str) and UTC_TIME.fullmatch(value)):
+        return False
+    try:
+        datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def is_size(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def is_sha256(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
 def state_problems(state, release: str) -> list[str]:
-    """What keeps ``state`` from being the buildable state of ``release``."""
+    """What keeps ``state`` from being the buildable state of ``release``.
+
+    Checks the fields the generator reads; check_buildable() then builds
+    every object from the state to catch anything this misses.
+    """
     if not isinstance(state, dict):
-        return ["not a JSON object"]
+        return ["is not a JSON object"]
+    version, year = release.split("/")
     out = []
     if state.get("release") != release:
         out.append(f"describes {state.get('release')!r}, not {release!r}")
-    if not isinstance(state.get("synced"), str):
-        out.append("has no synced time")
+    if not is_utc_time(state.get("synced")):
+        out.append("has no valid synced time")
     tiles = state.get("tiles")
     if not isinstance(tiles, dict) or not tiles:
         return out + ["lists no tile"]
+    seen = set()
     for key, meta in tiles.items():
-        if not (isinstance(key, str) and key.startswith(f"{release}/map/")
-                and TILE_RE.match(key.rsplit("/", 1)[-1])):
-            out.append(f"has a tile key {key!r} outside {release}/map/")
-        elif not (isinstance(meta, dict) and isinstance(meta.get("size"), int)
-                  and isinstance(meta.get("etag"), str)
-                  and isinstance(meta.get("last_modified"), str)
-                  and re.fullmatch(r"[0-9a-f]{64}", str(meta.get("sha256")))):
+        m = TILE_RE.match(key.rsplit("/", 1)[-1]) if isinstance(key, str) else None
+        if not (m and key == f"{release}/map/{m.group(0)}"
+                and m.group("year") == year and m.group("version") == version):
+            out.append(f"has a tile key {key!r} that is not a {release} map tile")
+        elif m.group("tile") in seen:
+            out.append(f"lists the tile {m.group('tile')} twice")
+        elif not (isinstance(meta, dict) and is_size(meta.get("size"))
+                  and isinstance(meta.get("etag"), str) and meta["etag"].strip()
+                  and is_utc_time(meta.get("last_modified")) and is_sha256(meta.get("sha256"))):
             out.append(f"has incomplete metadata for {key}")
+        if m:
+            seen.add(m.group("tile"))
         if len(out) > 5:
-            break
+            return out
+    docs = state.get("docs", {})
+    if not isinstance(docs, dict):
+        out.append("has a docs record that is not an object")
+    else:
+        for key, meta in docs.items():
+            if not (isinstance(meta, dict) and is_size(meta.get("size"))
+                    and is_sha256(meta.get("sha256"))):
+                out.append(f"has incomplete metadata for the doc {key}")
+    ov = state.get("overview")
+    if ov is not None and not (
+            isinstance(ov, dict) and is_size(ov.get("size")) and is_sha256(ov.get("sha256"))
+            and isinstance(ov.get("bbox"), list) and len(ov["bbox"]) == 4
+            and all(isinstance(v, (int, float)) for v in ov["bbox"])
+            and isinstance(ov.get("shape"), list) and len(ov["shape"]) == 2
+            and all(is_size(v) for v in ov["shape"])
+            and isinstance(ov.get("classes"), dict) and is_utc_time(ov.get("synced"))):
+        out.append("has an incomplete overview record")
+    if state.get("pending"):
+        out.append(f"still waits for {state['pending']}")
     return out
+
+
+def check_buildable(states: list[dict]) -> None:
+    """Build every object of the catalog in memory from ``states``, writing
+    nothing, so a state the generator cannot use is refused before it
+    replaces the local baseline."""
+    facts = json.loads((ROOT / "tools" / "releases.json").read_text())
+    rels = sorted((Release(s, facts.get(s["release"], {})) for s in states),
+                  key=lambda r: (r.year, r.key))
+    for rel in rels:
+        for macro in rel.macros:
+            mtiles = sorted(t for t in rel.tiles if macrotile(t) == macro)
+            group_catalog(rel, [macro], mtiles, [(block(t), 1) for t in mtiles])
+            group_docs(rel, [macro], mtiles)
+            for t in mtiles:
+                item_for(rel, t, macro, block(t))
+        overview_asset(rel)
+        style_for(rel)
+        collection_readme(rel, rels)
+        collection_agents(rel, rels)
+        collection_for(rel, rels, CATALOG / rel.id / "thumbnail.png")
+    root_catalog(rels)
+    root_readme(rels)
+    root_agents(rels)
 
 
 def download_published(missing_ok: bool = False) -> list[str]:
@@ -1120,6 +1195,12 @@ def download_published(missing_ok: bool = False) -> list[str]:
             raise SystemExit(f"sync/{coll_id(rel)}.json {'; '.join(problems)}; "
                              "the local state is unchanged")
         fetched[f"{coll_id(rel)}.json"] = data
+    if fetched:
+        try:
+            check_buildable([json.loads(d) for d in fetched.values()])
+        except Exception as exc:  # noqa: BLE001 - any failure refuses the download
+            raise SystemExit(f"the published state cannot be built ({exc!r}); "
+                             "the local state is unchanged") from exc
     # The whole generation is written to a staging folder, then swapped in
     # with two renames. If the run stops between them, work/state is absent
     # and load_states() refuses to build until the download is repeated; the
