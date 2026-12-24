@@ -566,7 +566,14 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
     pum = next((d for d in f.get("docs", []) if d["id"] == "pum"), None)
     pt = examples(rel)["point"]
     pum_link = f"[Product User Manual]({HTTPS}/{pum['key']})" if pum else \
-        f"Product User Manual (see [ESA's data access page]({DATA_ACCESS}))"
+        f"manuals on [ESA's data access page]({DATA_ACCESS})"
+
+    def pum_page(page) -> str:
+        if not (pum and page):
+            return pum_link
+        return f"[Product User Manual, page {page}]({HTTPS}/{pum['key']}#page={page})"
+
+    doc_ids = [d["id"] for d in f.get("docs", []) if d["key"] in rel.state.get("docs", {})]
     lines = [
         f"# {rel.title}",
         "",
@@ -591,7 +598,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         lines += [
             "## Do not compare releases as a change map",
             "",
-            "ESA's PUM v2.0 (section 2.2): \"Since the WorldCover maps for 2020 and 2021 were "
+            f"ESA's [PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10): \"Since the WorldCover maps for 2020 and 2021 were "
             "generated with different algorithm versions (v100 and v200, respectively), changes "
             "between the maps should be treated with caution, as they include both changes in "
             "real land cover and changes due to the used algorithms ... In fact, most changes "
@@ -612,7 +619,8 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         f"| [`overview.tif`]({PUBLIC}/{rel.id}/overview.tif) | Global overview COG at 1/120 "
         "degree (about 1 km), built by this mirror, served with CORS |",
         "| `styles/default.json` | MapLibre style of the overview, in ESA's colours |",
-        "| `pum`, `pvr`, ... | ESA's manuals and support files, linked in place |",
+    ] + ([f"| {', '.join(f'`{i}`' for i in doc_ids)} | ESA's manuals and support files, "
+          "linked in place |"] if doc_ids else []) + [
         "",
         f"The items sit in {len(rel.macros)} subcatalogs, one per ESA macrotile of 60 x 60 "
         "degrees (the grouping of ESA's bulk downloads), each split into blocks of 12 x 12 "
@@ -653,7 +661,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "## Accuracy",
         "",
         f"Global overall accuracy {f['accuracy']}, from ESA's independent validation. "
-        f"The {pum_link}: \"{f['accuracy_quote']}\"" if f.get("accuracy") else
+        f"The {pum_page(f.get('accuracy_page'))}: \"{f['accuracy_quote']}\"" if f.get("accuracy") else
         "ESA has not published an accuracy for this release in a form this mirror reads. See "
         f"[ESA's data access page]({DATA_ACCESS}).",
         "",
@@ -707,10 +715,11 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "",
     ]
     if f.get("limitations"):
-        lines += [f"ESA lists these in the {pum_link}, section 4 (quoted):", ""]
+        lines += [f"ESA lists these in the {pum_page(f.get('limitations_page'))}, section 4 "
+                  "(quoted):", ""]
         lines += [f"- {x}" for x in f["limitations"]]
     else:
-        lines += [f"See the {pum_link}."]
+        lines += [f"See ESA's {pum_link}." if not pum else f"See the {pum_link}."]
     lines += [
         "",
         "Limits of this mirror:",
@@ -1074,7 +1083,7 @@ def root_agents(rels: list[Release]) -> str:
         "## Quirks that produce silently wrong answers",
         "",
         "- The releases use different algorithms. ESA: \"most changes between both maps are "
-        "due to changes in the used algorithms\" (PUM v2.0, section 2.2). A pixel "
+        f"due to changes in the used algorithms\" ([PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel "
         "difference between releases is not a change map.",
         "- EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not "
         "measuring area.",

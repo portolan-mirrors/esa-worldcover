@@ -195,6 +195,8 @@ coll = build_catalog.collection_for(rel, [rel], Path("/nonexistent/thumbnail.png
 check("accuracy above" not in readme and "section 5.3.1" not in readme
       and "Table 4" not in readme,
       "an unknown release's README points at no accuracy or manual it does not have")
+check("`pum`" not in readme and "Product User Manual" not in readme,
+      "an unknown release's README lists no document asset it does not have")
 check("the centre of tile" in readme and "Brussels" not in readme,
       "a release without the Brussels tile gets a quickstart at a tile it has")
 check("Amsterdam" not in agents and "S06E036" in agents or "S03E033" in agents,

@@ -134,7 +134,9 @@
         "context": "Khangai mountains, Mongolia (Figure 7-5)"
       }
     ],
-    "pum_wms_page": 18
+    "pum_wms_page": 18,
+    "accuracy_page": 21,
+    "limitations_page": 15
   },
   "v200/2021": {
     "released": "on 28 October 2022",
@@ -248,6 +250,8 @@
         "context": "Sua Pan, Botswana (Figure 8-4)"
       }
     ],
-    "pum_wms_page": 20
+    "pum_wms_page": 20,
+    "accuracy_page": 24,
+    "limitations_page": 17
   }
 }

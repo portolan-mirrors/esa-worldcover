@@ -44,7 +44,7 @@ The item `id` (also `worldcover:tile`) is ESA's tile name, such as `N00E009`. Th
 
 ## Quirks that produce silently wrong answers
 
-- The releases use different algorithms. ESA: "most changes between both maps are due to changes in the used algorithms" (PUM v2.0, section 2.2). A pixel difference between releases is not a change map.
+- The releases use different algorithms. ESA: "most changes between both maps are due to changes in the used algorithms" ([PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel difference between releases is not a change map.
 - EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not measuring area.
 - ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL and rasterio can. The overviews here are served with CORS.
 - The overview is a mode resample at about 1 km. Do not measure areas from it.

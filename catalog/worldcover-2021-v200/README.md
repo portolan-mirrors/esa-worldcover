@@ -8,7 +8,7 @@ This mirror catalogs every tile as a STAC item and links it in place: no tile is
 
 ## Do not compare releases as a change map
 
-ESA's PUM v2.0 (section 2.2): "Since the WorldCover maps for 2020 and 2021 were generated with different algorithm versions (v100 and v200, respectively), changes between the maps should be treated with caution, as they include both changes in real land cover and changes due to the used algorithms ... In fact, most changes between both maps are due to changes in the used algorithms." The other release in this catalog: [ESA WorldCover 10 m 2020 (v100)](../worldcover-2020-v100/README.md).
+ESA's [PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10): "Since the WorldCover maps for 2020 and 2021 were generated with different algorithm versions (v100 and v200, respectively), changes between the maps should be treated with caution, as they include both changes in real land cover and changes due to the used algorithms ... In fact, most changes between both maps are due to changes in the used algorithms." The other release in this catalog: [ESA WorldCover 10 m 2020 (v100)](../worldcover-2020-v100/README.md).
 
 ## What is here
 
@@ -18,7 +18,7 @@ ESA's PUM v2.0 (section 2.2): "Since the WorldCover maps for 2020 and 2021 were 
 | [`items.parquet`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/items.parquet) | stac-geoparquet index, one row per tile |
 | [`overview.tif`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif) | Global overview COG at 1/120 degree (about 1 km), built by this mirror, served with CORS |
 | `styles/default.json` | MapLibre style of the overview, in ESA's colours |
-| `pum`, `pvr`, ... | ESA's manuals and support files, linked in place |
+| `pum`, `pvr`, `tile-grid` | ESA's manuals and support files, linked in place |
 
 The items sit in 18 subcatalogs, one per ESA macrotile of 60 x 60 degrees (the grouping of ESA's bulk downloads), each split into blocks of 12 x 12 degrees so that no folder lists more than 16 tiles. The macrotile of a tile is `worldcover:macrotile` in the index.
 
@@ -63,7 +63,7 @@ The result is a class code from the legend; 50 (built-up) in central Brussels.
 
 ## Accuracy
 
-Global overall accuracy 76.7 ± 0.5%, from ESA's independent validation. The [Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf): "The validation results showed that the global overall accuracy of the WorldCover 2021 v200 product is 76.7±0.5. In terms of class-specific accuracies at the global scale, grassland, cropland, bare/sparse vegetation, and permanent water classes have slightly higher accuracies for the WorldCover 2021 v200 compared to the WorldCover 2020 v100; Built-up, herbaceous wetlands, and lichen/moss classes have seen a significant increase in the accuracies."
+Global overall accuracy 76.7 ± 0.5%, from ESA's independent validation. The [Product User Manual, page 24](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=24): "The validation results showed that the global overall accuracy of the WorldCover 2021 v200 product is 76.7±0.5. In terms of class-specific accuracies at the global scale, grassland, cropland, bare/sparse vegetation, and permanent water classes have slightly higher accuracies for the WorldCover 2021 v200 compared to the WorldCover 2020 v100; Built-up, herbaceous wetlands, and lichen/moss classes have seen a significant increase in the accuracies."
 
 Overall accuracy (%) by continent, from ESA's PUM v2.0, Table 4:
 
@@ -102,7 +102,7 @@ Not suited to:
 
 ## Known limitations
 
-ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf), section 4 (quoted):
+ESA lists these in the [Product User Manual, page 17](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=17), section 4 (quoted):
 
 - Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover.
 - Hard borders (see e.g. 31.40°E, 13.20°N): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas.
