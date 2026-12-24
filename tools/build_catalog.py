@@ -671,8 +671,8 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         f"    FROM read_parquet('{items_url(rel)}')",
         f"    WHERE ST_Intersects(geometry, ST_Point({pt['lon']}, {pt['lat']}))  -- {pt['place']}",
         "\"\"\").fetchone()[0]",
-        "# The bucket is public: read it unsigned, whatever AWS profile is set.",
-        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        "# The bucket is public: read it unsigned, whatever AWS profile or keys are set.",
+        "with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:",
         f"    code = next(src.sample([({pt['lon']}, {pt['lat']})]))[0]",
         "print(href.rsplit('/', 1)[-1], code)",
         "```",
@@ -715,7 +715,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
                   for u in f["uses"]]
     lines += [
         "- the mapped area of a class in a region, with pixel counts weighted by latitude (see "
-        "the [agent guide](AGENTS.md))"
+        "the [catalog guide](../AGENTS.md#crs-and-what-it-costs-you))"
         + (", read against the accuracy above;" if f.get("accuracy") else ";"),
         "- a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.",
         "",
@@ -785,6 +785,9 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
     size = sum(t["size"] for t in rel.tiles.values())
     docs = [d for d in f.get("docs", []) if d["key"] in rel.state.get("docs", {})]
     vrt = next((d for d in docs if d["id"] == "vrt"), None)
+    # The VRT recipe reads across the edge of these two tiles: only when both exist.
+    if not {"S03E036", "N00E036"} <= set(rel.tiles):
+        vrt = None
     lines = [
         f"# Agent guide: {rel.title}",
         "",
@@ -809,7 +812,10 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
     cont = f.get("continental_accuracy")
     if cont:
         rows = [(r, float(a.split()[0])) for r, a in cont["rows"] if r != "Global"]
-        lo, hi = min(rows, key=lambda x: x[1]), max(rows, key=lambda x: x[1])
+        low, high = min(v for _, v in rows), max(v for _, v in rows)
+        # Every region tied at an extreme is named.
+        lo = (" and ".join(r for r, v in rows if v == low), low)
+        hi = (" and ".join(r for r, v in rows if v == high), high)
         lines += [
             "",
             "## Accuracy at a glance",
@@ -840,7 +846,7 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "import numpy as np, rasterio",
         "from rasterio.enums import Resampling",
         f"href = '{HTTPS}/{ex['shares']['key']}'",
-        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        "with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:",
         "    a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)",
         "codes, counts = np.unique(a[a > 0], return_counts=True)",
         "print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})",
@@ -853,7 +859,7 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "import rasterio",
         "from rasterio.windows import from_bounds",
         f"href = '{HTTPS}/{ex['window']['key']}'",
-        "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        "with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:",
         f"    w = from_bounds({', '.join(str(v) for v in ex['window']['bounds'])}, src.transform)",
         "    print(src.read(1, window=w).shape)",
         "```",
@@ -869,7 +875,7 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
             "```python",
             "import numpy as np, rasterio",
             "from rasterio.windows import from_bounds",
-            "with rasterio.Env(AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1'):",
+            "with rasterio.Env(aws_unsigned=True, AWS_REGION='eu-central-1'):",
             f"    with rasterio.open('{HTTPS}/{vrt['key']}') as src:",
             "        a = src.read(1, window=from_bounds(36.8, -0.02, 36.84, 0.02, src.transform))",
             "print(a.shape, np.unique(a).tolist())",

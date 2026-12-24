@@ -195,6 +195,13 @@ coll = build_catalog.collection_for(rel, [rel], Path("/nonexistent/thumbnail.png
 check("accuracy above" not in readme and "section 5.3.1" not in readme
       and "Table 4" not in readme,
       "an unknown release's README points at no accuracy or manual it does not have")
+vrt_doc = {"key": "v300/2024/x.vrt", "id": "vrt", "type": "application/xml", "roles": ["metadata"],
+           "title": "VRT", "description": "VRT"}
+with_vrt = build_catalog.Release(dict(fake, docs={"v300/2024/x.vrt": {"size": 1, "etag": "e",
+                                                                      "sha256": "0" * 64}}),
+                                 {"docs": [vrt_doc]})
+check("from_bounds(36.8, -0.02" not in build_catalog.collection_agents(with_vrt, [with_vrt]),
+      "the VRT recipe is left out when its two tiles are missing")
 partial = build_catalog.Release(fake, {"limitations": ["First limitation.", "Second limitation."],
                                       "limitations_pages": [3]})
 text = build_catalog.collection_readme(partial, [partial])

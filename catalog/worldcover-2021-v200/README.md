@@ -52,8 +52,8 @@ href = con.execute("""
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/items.parquet')
     WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- central Brussels
 """).fetchone()[0]
-# The bucket is public: read it unsigned, whatever AWS profile is set.
-with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+# The bucket is public: read it unsigned, whatever AWS profile or keys are set.
+with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
     code = next(src.sample([(4.35, 50.85)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```
@@ -90,7 +90,7 @@ Suited to:
 
 - what ESA's validation shows this map capturing: Mato Grosso, Brazil (Figure 8-1): "In Figure 8-1, forest clearings in Mato Grosso, Brazil are correctly depicted" ([PVR v2.0, section 3.2 (Figure 8), page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=19));
 - what ESA's validation shows this map capturing: Sua Pan, Botswana (Figure 8-4): "areas that were continuously flooded in 2021 were mapped correctly as water in the WorldCover 2021 v200, while the rest was mapped as bare/sparse vegetation since the flooding was temporary." ([PVR v2.0, section 3.2 (Figure 8), page 19](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PVR_V2.0.pdf#page=19));
-- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [agent guide](AGENTS.md)), read against the accuracy above;
+- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [catalog guide](../AGENTS.md#crs-and-what-it-costs-you)), read against the accuracy above;
 - a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.
 
 Not suited to:

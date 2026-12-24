@@ -11,7 +11,7 @@ Read the [catalog guide](../AGENTS.md) first: it covers the tile ids, the assets
 
 ## Accuracy at a glance
 
-Global overall accuracy 76.7 ± 0.5%; by continent from 72.5% (Eurasia) to 82.1% (Asia) (PUM v2.0, Table 4). The [README](README.md#accuracy) has the table and ESA's notes on where the errors are; filter results in the weaker regions with care.
+Global overall accuracy 76.7 ± 0.5%; by continent from 72.5% (Eurasia and Oceania) to 82.1% (Asia) (PUM v2.0, Table 4). The [README](README.md#accuracy) has the table and ESA's notes on where the errors are; filter results in the weaker regions with care.
 
 ## Recipes
 
@@ -31,7 +31,7 @@ Class shares of tile N51E003 (the Netherlands and Belgium) from its coarsest int
 import numpy as np, rasterio
 from rasterio.enums import Resampling
 href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N51E003_Map.tif'
-with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
     a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)
 codes, counts = np.unique(a[a > 0], return_counts=True)
 print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})
@@ -43,7 +43,7 @@ A window at full resolution (central Amsterdam, 0.02 x 0.02 degrees, about 1.4 k
 import rasterio
 from rasterio.windows import from_bounds
 href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N51E003_Map.tif'
-with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
     w = from_bounds(4.88, 52.36, 4.9, 52.38, src.transform)
     print(src.read(1, window=w).shape)
 ```

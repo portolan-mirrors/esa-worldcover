@@ -73,7 +73,12 @@ def run_sql(code: str) -> list:
 
 
 def run_python(code: str) -> int:
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+    # A reader's AWS setup must not matter: the recipes read a public bucket.
+    # Run them with a profile that does not exist and keys that are not valid.
+    env = dict(os.environ, AWS_PROFILE="no-such-profile", AWS_CONFIG_FILE=os.devnull,
+               AWS_SHARED_CREDENTIALS_FILE=os.devnull, AWS_ACCESS_KEY_ID="invalid",
+               AWS_SECRET_ACCESS_KEY="invalid")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
                           timeout=600)
     if proc.returncode != 0:
         raise RuntimeError(proc.stderr.strip().splitlines()[-1] if proc.stderr else "failed")

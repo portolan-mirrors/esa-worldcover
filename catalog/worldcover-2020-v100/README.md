@@ -52,8 +52,8 @@ href = con.execute("""
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet')
     WHERE ST_Intersects(geometry, ST_Point(36.82, -1.29))  -- central Nairobi
 """).fetchone()[0]
-# The bucket is public: read it unsigned, whatever AWS profile is set.
-with rasterio.Env(AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+# The bucket is public: read it unsigned, whatever AWS profile or keys are set.
+with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
     code = next(src.sample([(36.82, -1.29)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```
@@ -89,7 +89,7 @@ Overall accuracy covers all classes together, and one class can be far less accu
 
 Suited to:
 
-- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [agent guide](AGENTS.md)), read against the accuracy above;
+- the mapped area of a class in a region, with pixel counts weighted by latitude (see the [catalog guide](../AGENTS.md#crs-and-what-it-costs-you)), read against the accuracy above;
 - a land cover basemap for one year, at 10 m from the tiles or 1 km from the overview.
 
 Not suited to:
