@@ -1,0 +1,73 @@
+name: publish
+
+# Publish a merged metadata change, so a fix on main reaches readers without
+# waiting for the next upstream change. The tree is rebuilt from the
+# published release states, so this republishes the same tiles with the new
+# metadata; it never hashes or lists ESA's bucket.
+#
+# It stops before any upload when the rebuilt tracked files differ from git:
+# that means the bucket holds a sync that git has not committed (rerun the
+# sync's commit job), or a generator change whose output was not committed.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "catalog/**"
+      - "tools/**"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-write
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install tooling
+        run: |
+          python -m pip install --quiet -r requirements.txt 'rashid>=0.5.2,<0.6.0'
+          npm install --global stac-node-validator@2.0.0
+
+      - name: Build the tree from the published state, and stop on drift
+        run: |
+          python tools/build_catalog.py --from-published
+          git diff --exit-code -- catalog/
+
+      - name: Gate the tree
+        env:
+          CI_LIGHT: "1"
+        run: python tests/run_all.py
+
+      - name: Assume the Source Cooperative write role
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: arn:aws:iam::939788573396:role/source-coop-portolan-mirrors
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+          aws-region: us-west-2
+
+      - name: Publish the catalog
+        run: python tools/publish.py --confirm
+
+      - name: Run the documented queries against the publication
+        run: python tests/test_doc_queries.py

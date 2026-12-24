@@ -1,97 +1,91 @@
-# Portolan Catalog Template
+# ESA WorldCover 10 m: Portolan mirror
 
-A starting point for a [Portolan](https://www.portolan-sdi.org/) catalog whose
-metadata lives in git. Click **Use this template**, work through
-[SETUP.md](SETUP.md), and you have a repository whose CI validates every change
-before it publishes.
+The build tools and the tracked metadata of a [Portolan](https://www.portolan-sdi.org/)
+catalog of [ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/),
+the European Space Agency's global 10 m land cover map in 11 classes, 2020 (v100)
+and 2021 (v200).
 
-**`catalog/` is the published catalog.** Everything in it is published.
-Everything outside it never is. That boundary is the whole publish contract,
-and `tools/publish.py` has no flag or config key that widens it.
+- Published catalog: <https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.json>
+  ([data browser](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/catalog.json),
+  [Source Cooperative](https://source.coop/portolan-mirrors/esa-worldcover))
+- Source: `s3://esa-worldcover` (eu-central-1, public, anonymous reads)
+- Tracking issue: [portolan-data#104](https://github.com/portolan-sdi/portolan-data/issues/104)
+- Contact: nissim@radiant.earth
 
-## Three kinds of file
+## What it publishes
 
-| Kind | Where | Example |
-|---|---|---|
-| Tracked and published | inside `catalog/` | STAC JSON, `README.md`, `AGENTS.md`, thumbnails, logos |
-| Tracked, never published | outside `catalog/` | `tools/`, `tests/`, `docs/`, this README, `catalog.publish.yaml` |
-| Neither | gitignored | GeoParquet, COGs, PMTiles, credentials |
+One collection per release (`worldcover-2020-v100`, `worldcover-2021-v200`).
+Each has one STAC item per 3 x 3 degree tile, grouped in subcatalogs by ESA's
+60 x 60 degree macrotiles. Each item links ESA's COG in place, with its size and
+sha256. No tile is copied. Each collection also has:
 
-The data lives in object storage next to the published metadata. The
-repository references it by URL and never stores it.
+- `items.parquet`: the stac-geoparquet index of its items;
+- `overview.tif`: a 1/120 degree (about 1 km) global overview COG, built from
+  the tiles' own internal overviews with mode resampling, with ESA's colour
+  table. It is about 30 MB per release, and it is served with CORS, which ESA's
+  bucket is not;
+- the class legend (`classification:classes`), a MapLibre style, a thumbnail,
+  the citation (`sci:doi`, `sci:citation`, `cite-as`), and ESA's manuals linked
+  in place.
 
-## Layout
+The Sentinel-1 and Sentinel-2 composites (`s3://esa-worldcover-s1`, `-s2`) and
+the InputQuality layer are out of scope.
 
-| Path | What it is |
+## Build
+
+```bash
+uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+.venv/bin/python tools/sync.py            # list, hash, overview, thumbnail, build
+python3 tests/run_all.py                  # gates on the full tree
+DOCS_BASE=catalog .venv/bin/python tests/test_doc_queries.py
+```
+
+A first run reads every tile once to hash it (about 248 GB from eu-central-1, at
+no cost to the reader, about 35 minutes at 16 parallel reads). To rebuild the
+tree from the published state instead, with no hashing:
+`.venv/bin/python tools/build_catalog.py --from-published`.
+
+| Tool | Does |
 |---|---|
-| `catalog/` | The published tree, synced 1:1 to object storage |
-| `catalog.publish.yaml` | Where it publishes, and under what public URL |
-| `tools/publish.py` | The sync. Dry run by default |
-| `tools/upload_data.py` | The data upload. Dry run by default |
-| `tests/` | The gates CI runs on every pull request |
-| `docs/conformance.md` | Any validator finding this catalog accepts, and why |
-| `SETUP.md` | The checklist. Delete it when you are done |
+| `tools/upstream.py` | Lists releases and tiles anonymously, hashes new or changed tiles and docs, keeps the release state |
+| `tools/make_overview.py` | Builds a release's global overview COG |
+| `tools/make_thumbnail.py` | Renders a release's framed thumbnail over Esri World Light Gray |
+| `tools/build_catalog.py` | Writes every STAC object, index, README, agent guide and style |
+| `tools/sync.py` | Runs the above for the releases that changed |
+| `tools/publish.py`, `tools/publish_state.py` | Upload the catalog, then the state |
 
-## Publish
+## How this mirror stays current
 
-```bash
-python3 tools/publish.py            # dry run: what would change
-python3 tools/publish.py --confirm  # upload; needs AWS credentials
-```
+`.github/workflows/sync.yml` runs every Monday with no agent or person in the
+loop. ESA has released one map a year, and the AWS registry lists the update
+frequency as yearly, so a weekly check catches a new release within a week.
 
-It never deletes. Removing a file from `catalog/` does not unpublish it, so
-delete the object yourself if that is what you meant.
+1. It downloads the state the published catalog was built from
+   (`sync/<collection>.json` in the bucket: each tile's size, ETag and sha256).
+2. It lists the releases in `s3://esa-worldcover` (each `v<NNN>/<YYYY>/map/`
+   prefix) and their tiles, anonymously, in a few list calls.
+3. A release whose tiles and docs match its state on size and ETag is left
+   alone. When no release changed, the run stops there and publishes nothing.
+4. A changed or new release has only its new or changed tiles hashed. The job
+   checks that the tiles' legend still matches the catalog's classes, then
+   rebuilds the release's overview and thumbnail and regenerates the tree.
+5. The job gates the tree with the same tests as CI and publishes the catalog.
+   It publishes the state last, so a failed run is retried the next week. A
+   second job commits the tracked files that changed. A third job opens an
+   issue on failure, and also when a run published a change. A new release
+   then needs its citation and accuracy added to `tools/releases.json`.
 
-## Upload the data
+Credentials come from the org's OIDC role
+(`arn:aws:iam::939788573396:role/source-coop-portolan-mirrors`). The
+repository stores no secret. `publish.yml` publishes a metadata change merged
+to main. `docs-check.yml` runs the documented queries weekly and compares the
+publication with main.
 
-The data is too large for git, so it lives outside `catalog/`.
-`tools/upload_data.py` carries it to the same bucket prefix. Set `data_dir` in
-`catalog.publish.yaml` to the directory that holds it.
-
-```bash
-python3 tools/upload_data.py            # dry run: what would change
-python3 tools/upload_data.py --confirm  # upload; needs AWS credentials
-```
-
-Both scripts share one set of rules. `upload_data.py` imports the sentinel
-guard, the content types, the change detection, and the upload pool from
-`publish.py`. It changes one thing, the directory it walks. Only the suffixes
-in its allow-list upload, so staged scratch files stay out of the bucket.
-
-## Test
-
-```bash
-python3 tests/run_all.py
-```
-
-| Gate | What it checks |
-|---|---|
-| `test_setup.py` | Template placeholders are all edited, or all untouched |
-| `test_links.py` | Every relative link and asset href resolves |
-| `test_publish.py` | Nothing outside `catalog/` can be uploaded |
-| `test_upload_data.py` | Only staged files with an allowed suffix upload |
-| `test_stac_valid.py` | Valid STAC 1.1.0 and declared extensions, via `stac-node-validator` |
-| `test_conformance.py` | Portolan conformance, via `rashid` |
-
-Both validator gates fail when their tools are absent. CI installs both.
-For local runs, install them first (Node.js 22.12.0 or newer is required):
-
-```bash
-python -m pip install 'rashid>=0.5.2,<0.6.0'
-npm install --global stac-node-validator@2.0.0
-```
-
-## What this template does not decide
-
-How a published catalog points back at the repository that maintains it. Three
-encodings are in use across real catalogs and none is standardized, so this
-template ships none of them rather than freezing one in by default. The
-tradeoffs are in
-[portolan-spec#145](https://github.com/portolan-sdi/portolan-spec/issues/145)
-and in the
-[git-backed catalogs guidance](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/best-practices/git-backed-catalogs.md).
+GitHub disables a scheduled workflow after 60 days without repository
+activity. A quiet upstream can let the schedule lapse, so check the Actions
+tab when ESA announces a release.
 
 ## License
 
-Apache-2.0, covering the tooling in this repository. The data you catalog
-carries its own license, which belongs in `catalog/README.md`.
+The code in this repository is under the [LICENSE](LICENSE). The data is ESA's,
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

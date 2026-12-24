@@ -1,0 +1,189 @@
+name: sync
+
+# Keep the mirror current with ESA's bucket, s3://esa-worldcover.
+#
+# ESA released one map a year (2020 in October 2021, 2021 in October 2022);
+# the AWS registry lists the update frequency as yearly, and nothing has
+# changed since. A weekly run catches a new release or a replaced tile within
+# a week. The change signal is the anonymous bucket listing (about 5,300
+# objects in a few list calls), compared on size and ETag with the state the
+# published catalog was built from (sync/<collection>.json in the bucket). A
+# week with no change hashes, builds and publishes nothing.
+#
+# A changed or new release is rehashed (only its new or changed tiles), its
+# overview and thumbnail are rebuilt, the whole tree is regenerated and
+# gated, then published: the catalog first, the state last. A second job,
+# with no cloud credentials, commits the tracked files the rebuild rewrote.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild every release, even with an unchanged listing"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Detect and rebuild, but publish and commit nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One writer at a time, shared with publish.yml.
+concurrency:
+  group: catalog-write
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # A new release means one sha256 pass over about 124 GB of tiles.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install tooling
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet -r requirements.txt 'rashid>=0.5.2,<0.6.0'
+          npm install --global stac-node-validator@2.0.0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin
+          gdalwarp --version
+
+      - name: Detect changes and rebuild
+        id: detect
+        run: python tools/sync.py --from-published ${{ inputs.force && '--force' || '' }}
+
+      # The macrotile subcatalogs and items are rebuilt for every release,
+      # so the gates see the whole tree. Overviews of unchanged releases are
+      # not on the runner; CI_LIGHT exempts their hrefs.
+      - name: Gate the rebuilt tree
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          CI_LIGHT: "1"
+        run: python tests/run_all.py
+
+      - name: Assume the Source Cooperative write role
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: arn:aws:iam::939788573396:role/source-coop-portolan-mirrors
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+          aws-region: us-west-2
+
+      # Saved before anything is published, so a failure after the publish
+      # still leaves the commit job (rerun from the run page) its files.
+      - name: Keep the rebuilt tracked files
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tracked-metadata
+          path: |
+            catalog/catalog.json
+            catalog/README.md
+            catalog/worldcover-*/collection.json
+            catalog/worldcover-*/README.md
+            catalog/worldcover-*/AGENTS.md
+            catalog/worldcover-*/styles/default.json
+            catalog/worldcover-*/thumbnail.png
+            work/sync/summary.json
+          if-no-files-found: error
+
+      - name: Publish the catalog
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: python tools/publish.py --confirm
+
+      # Last: until this succeeds the next run sees the old state and
+      # rebuilds again, so a failure anywhere above is retried.
+      - name: Advance the sync state
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: python tools/publish_state.py --confirm
+
+      - name: Run the documented queries against the publication
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: python tests/test_doc_queries.py
+
+  # Commits the tracked files the rebuild rewrote (collections, READMEs,
+  # styles, thumbnails). No cloud credentials here. If this job fails after a
+  # publish, the bucket is ahead of git: CI's build from the published state
+  # then shows a diff, and rerunning this job commits the saved files.
+  commit:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tracked-metadata
+          path: ${{ runner.temp }}/tracked
+
+      - name: Commit
+        run: |
+          set -euo pipefail
+          cp -r "$RUNNER_TEMP/tracked/catalog/." catalog/
+          git add catalog/catalog.json catalog/README.md catalog/worldcover-*/collection.json \
+            catalog/worldcover-*/README.md catalog/worldcover-*/AGENTS.md \
+            catalog/worldcover-*/styles/default.json catalog/worldcover-*/thumbnail.png
+          if git diff --cached --quiet; then
+            echo "tracked metadata unchanged"
+            exit 0
+          fi
+          summary=$(python3 -c "import json; d = json.load(open('$RUNNER_TEMP/tracked/work/sync/summary.json')); print('rebuilt: ' + ', '.join(d['rebuilt']))")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(sync): rebuild from the ESA WorldCover bucket listing" -m "$summary"
+          git push
+
+  # One open issue per failure streak. A run that published a change opens a
+  # notice too: a new release needs its entry in tools/releases.json.
+  report:
+    needs: [sync, commit]
+    if: always() && (failure() || needs.sync.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the sync issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+        run: |
+          set -euo pipefail
+          if [ "$FAILED" = "true" ]; then
+            title="Scheduled sync failed"
+            body="The scheduled sync failed: $RUN_URL. See AGENTS.md (State, Publishing) for what to check."
+          else
+            title="Sync published a change"
+            body="The sync rebuilt and published a change: $RUN_URL. If it is a new release, add its citation, accuracy, limitations and docs to tools/releases.json (from ESA's PUM), then run the workflow with force."
+          fi
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
