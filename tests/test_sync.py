@@ -285,6 +285,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     dict(buildable("v200/2021"), synced="2026-01-01T00:00:00.5Z"),
                     dict(buildable("v200/2021"), docs={"v200/2021/docs/x.pdf": {
                         "size": 1, "sha256": "0" * 64}}),
+                    dict(buildable("v200/2021"), docs={"v200/2021/docs/x.pdf": {
+                        "size": 1, "etag": "e", "sha256": "0" * 64,
+                        "last_modified": "2026-01-01T00:00:00.000Z"}}),
                     dict(buildable("v200/2021"), overview={
                         "bbox": [False, -60, 180, 84], "shape": [10, 20], "classes": {},
                         "size": 1, "sha256": "0" * 64, "synced": "2026-01-01T00:00:00Z"}),

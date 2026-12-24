@@ -1134,7 +1134,8 @@ def state_problems(state, release: str) -> list[str]:
     else:
         for key, meta in docs.items():
             if not (isinstance(meta, dict) and is_size(meta.get("size"))
-                    and is_etag(meta.get("etag")) and is_sha256(meta.get("sha256"))):
+                    and is_etag(meta.get("etag")) and is_utc_time(meta.get("last_modified"))
+                    and is_sha256(meta.get("sha256"))):
                 out.append(f"has incomplete metadata for the doc {key}")
     ov = state.get("overview")
     if "overview" in state and not (
