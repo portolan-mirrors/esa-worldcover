@@ -67,14 +67,8 @@ def render(cdir: Path) -> float:
         wms = tmp / "basemap.xml"
         wms.write_text(BASEMAP)
         base = warp(str(wms), b, "bilinear", tmp).transpose(1, 2, 0).astype(np.float32)
-        a = warp(str(src), b, "near", tmp)[0]
-    with rasterio.open(src) as ds:
-        colormap = ds.colormap(1)
-    lut = np.zeros((256, 4), np.float32)
-    for i, rgba_entry in colormap.items():
-        lut[i] = rgba_entry
-    lut[0] = 0
-    rgba = lut[a]
+        # The overview is RGBA in ESA's colours; alpha 0 where there is no data.
+        rgba = warp(str(src), b, "near", tmp).transpose(1, 2, 0).astype(np.float32)
     alpha = rgba[..., 3:4] / 255
     img = base * (1 - alpha) + rgba[..., :3] * alpha
     cover = float((alpha[..., 0] > 0).mean())

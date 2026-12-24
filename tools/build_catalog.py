@@ -244,9 +244,11 @@ def item_for(rel: Release, tile: str, macro: str, blk: str) -> dict:
         "alternate": {"s3": {"href": f"s3://{BUCKET}/{meta['key']}",
                              "alternate:name": "S3 (anonymous, eu-central-1)"}},
         "data_type": "uint8",
-        "nodata": 0,
         "raster:sampling": "area",
-        "classification:classes": classification_classes(),
+        "bands": [{"name": n, "description": d} for n, d in (
+            ("red", "Red of the class colour"), ("green", "Green of the class colour"),
+            ("blue", "Blue of the class colour"),
+            ("alpha", "255 where the map has a class, 0 where it has no data"))],
     }
     depth = "../../../../"
     return {
@@ -301,9 +303,10 @@ def overview_asset(rel: Release) -> dict | None:
         "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
         "description": (
             "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own "
-            "internal overviews, and mosaicked into one grid with the upstream colour table. "
-            "For maps of large areas and for browsers: unlike the tiles, it is served with "
-            "CORS. Use the tiles for analysis. Built by `tools/make_overview.py`."),
+            "internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's "
+            "colours (alpha 0 where there is no data). A picture for maps of large areas and "
+            "for browsers: unlike the tiles, it is served with CORS. Its pixels are colours, "
+            "not class codes: use the tiles for analysis. Built by `tools/make_overview.py`."),
         "file:size": ov["size"],
         "file:checksum": multihash(ov["sha256"]),
         "start_datetime": rel.start,
@@ -312,9 +315,11 @@ def overview_asset(rel: Release) -> dict | None:
         "proj:shape": [h, wd],
         "proj:transform": [(e - w) / wd, 0, w, 0, -(n - s) / h, n],
         "data_type": "uint8",
-        "nodata": 0,
         "raster:sampling": "area",
-        "classification:classes": classification_classes(),
+        "bands": [{"name": n, "description": d} for n, d in (
+            ("red", "Red of the class colour"), ("green", "Green of the class colour"),
+            ("blue", "Blue of the class colour"),
+            ("alpha", "255 where the map has a class, 0 where it has no data"))],
     }
 
 
@@ -639,7 +644,8 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "| [`items.parquet`](" + items_url(rel) + ") | stac-geoparquet index, one row per "
         "tile |",
         f"| [`overview.tif`]({PUBLIC}/{rel.id}/overview.tif) | Global overview COG at 1/120 "
-        "degree (about 1 km), built by this mirror, served with CORS |",
+        "degree (about 1 km), RGBA in ESA's colours, built by this mirror, served with "
+        "CORS |",
         "| `styles/default.json` | MapLibre style of the overview, in ESA's colours |",
     ] + ([f"| {', '.join(f'`{i}`' for i in doc_ids)} | ESA's manuals and support files, "
           "linked in place |"] if doc_ids else []) + [

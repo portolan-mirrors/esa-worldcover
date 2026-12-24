@@ -89,6 +89,20 @@ for href in children:
         if any("://" not in link["href"] for link in links):
             failures.append(f"{cid}: items.parquet holds a relative link")
             break
+    # A local overview (CI builds without one) must be the display COG that
+    # portolan check's data pass accepts: RGBA, statistics on every band.
+    ov = cdir / "overview.tif"
+    if ov.exists():
+        import rasterio
+        from rasterio.enums import ColorInterp
+        with rasterio.open(ov) as src:
+            if src.count != 4 or src.colorinterp[3] != ColorInterp.alpha:
+                failures.append(f"{cid}: overview.tif is not RGBA")
+            for band in range(1, src.count + 1):
+                tags = src.tags(band)
+                if not all(f"STATISTICS_{k}" in tags for k in ("MINIMUM", "MAXIMUM", "MEAN",
+                                                                 "STDDEV")):
+                    failures.append(f"{cid}: overview band {band} has no embedded statistics")
     print(f"ok  {cid}: {counts}")
 
 if failures:

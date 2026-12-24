@@ -14,7 +14,7 @@ This mirror catalogs every tile as a STAC item and links it in place: no tile is
 |---|---|
 | `map` on each item | ESA's COG for one tile, linked in place, with its size and sha256 |
 | [`items.parquet`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet) | stac-geoparquet index, one row per tile |
-| [`overview.tif`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/overview.tif) | Global overview COG at 1/120 degree (about 1 km), built by this mirror, served with CORS |
+| [`overview.tif`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/overview.tif) | Global overview COG at 1/120 degree (about 1 km), RGBA in ESA's colours, built by this mirror, served with CORS |
 | `styles/default.json` | MapLibre style of the overview, in ESA's colours |
 | `pum`, `pvr`, `legend-qml`, `tile-grid`, `vrt`, `mosaicjson` | ESA's manuals and support files, linked in place |
 

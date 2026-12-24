@@ -4,8 +4,12 @@ Each 3 x 3 degree tile is read at 360 x 360 pixels (1/120 degree, about
 0.93 km at the equator) with ``mode`` resampling. GDAL serves that read from
 the tile's own 1125 px internal overview, so a release costs about one ranged
 read per tile rather than the 124 GB of full-resolution pixels. The blocks go
-into one EPSG:4326 grid that spans the release's tiles, which is then written
-as a DEFLATE COG with the upstream colour table and MODE overviews.
+into one EPSG:4326 grid of class codes that spans the release's tiles. That
+grid is written as an 8-bit RGBA DEFLATE COG: ESA's colour table expanded to
+red, green and blue, alpha 0 where the map has no data, nearest-neighbour
+internal overviews (a per-band mode could mix two classes' colours), and the
+band statistics embedded. It is a picture for maps; the class codes are in
+the tiles.
 
     python tools/make_overview.py --state work/state/worldcover-2021-v200.json \
         --out work/publish/worldcover-2021-v200/overview.tif
@@ -21,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-from rasterio.enums import Resampling
+from rasterio.enums import ColorInterp, Resampling
 from rasterio.transform import from_origin
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -52,6 +56,38 @@ def tile_origin(tile: str) -> tuple[int, int]:
     lat = int(tile[1:3]) * (1 if tile[0] == "N" else -1)
     lon = int(tile[4:7]) * (1 if tile[3] == "E" else -1)
     return lon, lat
+
+
+def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out: Path,
+               tags: dict) -> None:
+    """Write a class-code grid as an RGBA COG in the given colour table, with
+    each band's statistics embedded (GDAL's STATISTICS_* metadata)."""
+    lut = np.zeros((256, 4), np.uint8)
+    for code, rgba in colormap.items():
+        lut[code] = rgba
+    lut[0] = 0  # nodata: transparent
+    rgba = np.moveaxis(lut[grid], -1, 0)
+    rgba[3] = np.where(grid > 0, 255, 0)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    profile = {
+        "driver": "COG", "width": grid.shape[1], "height": grid.shape[0], "count": 4,
+        "dtype": "uint8", "crs": "EPSG:4326",
+        "transform": from_origin(west, north, RES, RES),
+        "compress": "DEFLATE", "level": 9, "blocksize": 512, "photometric": "RGB",
+        "overview_resampling": "nearest", "bigtiff": "NO",
+    }
+    with rasterio.open(out, "w", **profile) as dst:
+        dst.colorinterp = [ColorInterp.red, ColorInterp.green, ColorInterp.blue,
+                           ColorInterp.alpha]
+        dst.write(rgba)
+        dst.update_tags(**tags)
+        for band in range(4):
+            data = rgba[band].astype(np.float64)
+            dst.update_tags(band + 1, STATISTICS_MINIMUM=f"{data.min():g}",
+                            STATISTICS_MAXIMUM=f"{data.max():g}",
+                            STATISTICS_MEAN=f"{data.mean():.6f}",
+                            STATISTICS_STDDEV=f"{data.std():.6f}",
+                            STATISTICS_VALID_PERCENT="100")
 
 
 def build(state: Path, out: Path) -> dict:
@@ -93,21 +129,11 @@ def build(state: Path, out: Path) -> dict:
             if done % 250 == 0 or done == len(tiles):
                 print(f"  {done}/{len(tiles)} tiles read", flush=True)
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    profile = {
-        "driver": "COG", "width": width, "height": height, "count": 1,
-        "dtype": "uint8", "crs": "EPSG:4326", "nodata": 0,
-        "transform": from_origin(west, north, RES, RES),
-        "compress": "DEFLATE", "level": 9, "blocksize": 512,
-        "overview_resampling": "mode", "bigtiff": "NO",
-    }
-    with rasterio.open(out, "w", **profile) as dst:
-        dst.write(grid, 1)
-        dst.write_colormap(1, colormap)
-        dst.update_tags(source=f"{HTTPS}/{Path(first).parent}/",
-                        legend=tags.get("legend", ""),
-                        resampling="mode from each tile's internal overview",
-                        copyright=tags.get("copyright", ""))
+    write_rgba(grid, colormap, west, north, out, tags={
+        "source": f"{HTTPS}/{Path(first).parent}/",
+        "legend": tags.get("legend", ""),
+        "resampling": "mode from each tile's internal overview",
+        "copyright": tags.get("copyright", "")})
     values, counts = np.unique(grid, return_counts=True)
     return {"bbox": [west, south, east, north], "shape": [height, width],
             "classes": {int(v): int(c) for v, c in zip(values, counts)}}

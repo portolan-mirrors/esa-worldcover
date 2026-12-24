@@ -482,8 +482,8 @@
       ],
       "title": "Item index (stac-geoparquet)",
       "description": "Every item of this collection, one row per tile. Query this rather than crawling the item JSON.",
-      "file:size": 242314,
-      "file:checksum": "1220e691593ddcf3d60310fd19f6b5fe865ac57397c7988f8e915911fa098aed70eb"
+      "file:size": 239213,
+      "file:checksum": "1220697a329d1f681fae7508ed848c1b226caebc58e418b4f70882d95224cb41122b"
     },
     "overview": {
       "href": "./overview.tif",
@@ -493,9 +493,9 @@
         "visual"
       ],
       "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
-      "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, and mosaicked into one grid with the upstream colour table. For maps of large areas and for browsers: unlike the tiles, it is served with CORS. Use the tiles for analysis. Built by `tools/make_overview.py`.",
-      "file:size": 28838611,
-      "file:checksum": "122034cf4e1442b28af64ec7f012ed01773849c7c592147a67d73a8a9a92b314ac88",
+      "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's colours (alpha 0 where there is no data). A picture for maps of large areas and for browsers: unlike the tiles, it is served with CORS. Its pixels are colours, not class codes: use the tiles for analysis. Built by `tools/make_overview.py`.",
+      "file:size": 44090301,
+      "file:checksum": "122086b7ae66a00aaaad940be73a83f1f3274140e46e6ff1c767a2b5ce201da98ef7",
       "start_datetime": "2020-01-01T00:00:00Z",
       "end_datetime": "2020-12-31T23:59:59Z",
       "proj:code": "EPSG:4326",
@@ -512,92 +512,23 @@
         84
       ],
       "data_type": "uint8",
-      "nodata": 0,
       "raster:sampling": "area",
-      "classification:classes": [
+      "bands": [
         {
-          "value": 10,
-          "name": "tree_cover",
-          "title": "Tree cover",
-          "color_hint": "006400",
-          "description": "Any geographic area dominated by trees with a cover of 10% or more."
+          "name": "red",
+          "description": "Red of the class colour"
         },
         {
-          "value": 20,
-          "name": "shrubland",
-          "title": "Shrubland",
-          "color_hint": "FFBB22",
-          "description": "Any geographic area dominated by natural shrubs having a cover of 10% or more."
+          "name": "green",
+          "description": "Green of the class colour"
         },
         {
-          "value": 30,
-          "name": "grassland",
-          "title": "Grassland",
-          "color_hint": "FFFF4C",
-          "description": "Any geographic area dominated by natural herbaceous plants with a cover of 10% or more."
+          "name": "blue",
+          "description": "Blue of the class colour"
         },
         {
-          "value": 40,
-          "name": "cropland",
-          "title": "Cropland",
-          "color_hint": "F096FF",
-          "description": "Land covered with annual cropland that is sowed/planted and harvestable at least once within the 12 months after the sowing/planting date."
-        },
-        {
-          "value": 50,
-          "name": "built_up",
-          "title": "Built-up",
-          "color_hint": "FA0000",
-          "description": "Land covered by buildings, roads and other man-made structures such as railroads."
-        },
-        {
-          "value": 60,
-          "name": "bare_sparse_vegetation",
-          "title": "Bare / sparse vegetation",
-          "color_hint": "B4B4B4",
-          "description": "Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover during any time of the year."
-        },
-        {
-          "value": 70,
-          "name": "snow_and_ice",
-          "title": "Snow and ice",
-          "color_hint": "F0F0F0",
-          "description": "Any geographic area covered by snow or glaciers persistently."
-        },
-        {
-          "value": 80,
-          "name": "permanent_water_bodies",
-          "title": "Permanent water bodies",
-          "color_hint": "0064C8",
-          "description": "Any geographic area covered for most of the year (more than 9 months) by water bodies: lakes, reservoirs, and rivers."
-        },
-        {
-          "value": 90,
-          "name": "herbaceous_wetland",
-          "title": "Herbaceous wetland",
-          "color_hint": "0096A0",
-          "description": "Land dominated by natural herbaceous vegetation (cover of 10% or more) that is permanently or regularly flooded by fresh, brackish or salt water."
-        },
-        {
-          "value": 95,
-          "name": "mangroves",
-          "title": "Mangroves",
-          "color_hint": "00CF75",
-          "description": "Taxonomically diverse, salt-tolerant tree and other plant species which thrive in intertidal zones of sheltered tropical shores, \"overwash\" islands, and estuaries."
-        },
-        {
-          "value": 100,
-          "name": "moss_and_lichen",
-          "title": "Moss and lichen",
-          "color_hint": "FAE6A0",
-          "description": "Land covered with lichens and/or mosses."
-        },
-        {
-          "value": 0,
-          "name": "no_data",
-          "title": "No data",
-          "nodata": true,
-          "description": "Outside the mapped area. The tiles declare 0 as nodata, and their colour table makes it transparent."
+          "name": "alpha",
+          "description": "255 where the map has a class, 0 where it has no data"
         }
       ]
     },
