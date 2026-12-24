@@ -62,6 +62,7 @@ tree from the published state instead, with no hashing:
 | `tools/make_thumbnail.py` | Renders a release's framed thumbnail over Esri World Light Gray |
 | `tools/build_catalog.py` | Writes every STAC object, index, README, agent guide and style |
 | `tools/sync.py` | Runs the above for the releases that changed |
+| `tools/compare_published.py` | Compares every tracked catalog file with its published copy (sync verify, docs check) |
 | `tools/preflight.py` | Refuses a publish of an unbuilt tree, a placeholder root, or a local file that does not match its metadata (publish.py runs it first) |
 | `tools/publish.py`, `tools/publish_state.py` | Upload the catalog, then the states the index lists |
 | `tools/validate_cogs.py` | Runs `rio cogeo validate` on a seeded sample of tiles per release |

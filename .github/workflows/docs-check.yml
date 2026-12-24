@@ -36,16 +36,7 @@ jobs:
           python tools/build_catalog.py --from-published
           drift=$(git status --porcelain --untracked-files=all -- catalog/)
           if [ -n "$drift" ]; then echo "$drift"; exit 1; fi
-          base=https://data.source.coop/portolan-mirrors/esa-worldcover
-          stale=0
-          for f in $(git ls-files catalog/ | grep -v '/\.'); do
-            rel=${f#catalog/}
-            if ! curl -sSf "$base/$rel" | cmp -s - "$f"; then
-              echo "published copy differs from main: $rel"
-              stale=1
-            fi
-          done
-          exit $stale
+          python tools/compare_published.py
 
       - name: Run the documented queries
         run: python tests/test_doc_queries.py

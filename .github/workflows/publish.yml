@@ -74,7 +74,12 @@ jobs:
         env:
           SHA: ${{ github.sha }}
         run: |
-          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          set -euo pipefail
+          tip=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if ! [[ "$tip" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "could not read the tip of main (got '$tip')"
+            exit 1
+          fi
           if [ "$tip" != "$SHA" ]; then
             echo "main is at $tip, not $SHA; its own run publishes it"
             exit 0

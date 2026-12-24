@@ -163,7 +163,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (base / "c" / "overview.tif").write_bytes(b"old")
     found = preflight.problems(base)
     check(any("no overview asset" in p for p in found)
-          and any("not declared" in p for p in found),
+          and any("does not point at it" in p for p in found),
           "the preflight refuses a collection without its overview, and an undeclared file")
     states = base / "state"
     states.mkdir()
@@ -213,6 +213,47 @@ check(hrefs["root"] == f"{build_catalog.PUBLIC}/catalog.json"
       and hrefs["parent"] == f"{build_catalog.PUBLIC}/c/m/b/catalog.json"
       and hrefs["self"] == f"{build_catalog.PUBLIC}/c/m/b/T/T.json",
       "parquet rows carry absolute links that resolve to the same objects")
+
+# A failed download keeps the previous baseline; a partial one is refused.
+with tempfile.TemporaryDirectory() as tmp:
+    import io
+    import urllib.request
+    saved = (build_catalog.STATE, urllib.request.urlopen)
+    build_catalog.STATE = Path(tmp) / "state"
+    build_catalog.STATE.mkdir()
+    old = {"release": "v100/2020", "tiles": {}}
+    (build_catalog.STATE / "worldcover-2020-v100.json").write_text(json.dumps(old))
+    (build_catalog.STATE / "releases.json").write_text(json.dumps({"releases": ["v100/2020"]}))
+    served = {"releases.json": {"releases": ["v100/2020", "v200/2021"]},
+              "worldcover-2020-v100.json": {"release": "v100/2020", "tiles": {"new": 1}}}
+
+    def fake_urlopen(url, timeout=None):
+        name = url.rsplit("/", 1)[-1]
+        if name not in served:
+            raise OSError(f"network down for {name}")
+        return io.BytesIO(json.dumps(served[name]).encode())
+
+    urllib.request.urlopen = fake_urlopen
+    try:
+        try:
+            build_catalog.download_published()
+            check(False, "a failed state download raises")
+        except OSError:
+            pass
+        check(json.loads((build_catalog.STATE / "worldcover-2020-v100.json").read_text()) == old,
+              "a failed download leaves the previous baseline untouched")
+        served["worldcover-2021-v200.json"] = {"release": "v200/2021", "tiles": {}}
+        check(build_catalog.download_published() == ["v100/2020", "v200/2021"]
+              and len(list(build_catalog.STATE.glob("worldcover-*.json"))) == 2,
+              "a complete download replaces the baseline")
+        (build_catalog.STATE / "worldcover-2021-v200.json").unlink()
+        try:
+            build_catalog.load_states(False)
+            check(False, "a partial state folder is refused")
+        except SystemExit:
+            check(True, "a partial state folder is refused")
+    finally:
+        build_catalog.STATE, urllib.request.urlopen = saved
 
 if failures:
     sys.exit(1)

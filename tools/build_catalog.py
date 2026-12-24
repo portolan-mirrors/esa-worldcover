@@ -1088,17 +1088,23 @@ def download_published(missing_ok: bool = False) -> list[str]:
         fetched[f"{coll_id(rel)}.json"] = data
     if index is not None and not fetched:
         raise SystemExit("the published sync/releases.json lists no release")
-    STATE.mkdir(parents=True, exist_ok=True)
-    for old in [*STATE.glob("worldcover-*.json"), STATE / "releases.json"]:
-        old.unlink(missing_ok=True)
+    # The whole generation is written to a staging folder, then swapped in
+    # with two renames. If the run stops between them, work/state is absent
+    # and load_states() refuses to build until the download is repeated; the
+    # previous generation stays in state.old until a later download succeeds.
+    staging, old = STATE.with_name("state.new"), STATE.with_name("state.old")
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
     for name, data in fetched.items():
-        tmp = STATE / f".{name}.tmp"
-        tmp.write_bytes(data)
-        tmp.replace(STATE / name)
-    if index is None:
-        return []
-    write_json(STATE / "releases.json", index)
-    return list(index["releases"])
+        (staging / name).write_bytes(data)
+    if index is not None:
+        (staging / "releases.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
+    shutil.rmtree(old, ignore_errors=True)
+    if STATE.exists():
+        STATE.rename(old)
+    staging.rename(STATE)
+    shutil.rmtree(old, ignore_errors=True)
+    return list(index["releases"]) if index else []
 
 
 def load_states(from_published: bool) -> list[dict]:
@@ -1106,7 +1112,18 @@ def load_states(from_published: bool) -> list[dict]:
         download_published()
     states = [json.loads(p.read_text()) for p in sorted(STATE.glob("worldcover-*.json"))]
     if not states:
-        raise SystemExit(f"no release state under {STATE}; run tools/sync.py first")
+        raise SystemExit(f"no release state under {STATE}; run tools/sync.py or "
+                         "--from-published first")
+    # Every release the last build listed must still have its state: a
+    # partial state folder must not quietly drop a release from the catalog.
+    # A sync may add a release before the build lists it.
+    index = STATE / "releases.json"
+    if index.exists():
+        have = {s["release"] for s in states}
+        lost = [r for r in json.loads(index.read_text())["releases"] if r not in have]
+        if lost:
+            raise SystemExit(f"{STATE} lacks the state of {lost}, which releases.json lists; "
+                             "rerun with --from-published")
     return sorted(states, key=lambda s: (s["release"].split("/")[1], s["release"]))
 
 

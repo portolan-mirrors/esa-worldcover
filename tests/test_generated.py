@@ -56,9 +56,10 @@ for href in children:
     if not state_path.exists():
         failures.append(f"{cid}: no release state at {state_path}; build the tree first")
         continue
-    digests = {re.search(r"_([NS]\d{2}[EW]\d{3})_Map\.tif$", k).group(1): m.get("sha256")
-               for k, m in json.loads(state_path.read_text())["tiles"].items()}
-    state_ids = sorted(digests)
+    pairs = [(re.search(r"_([NS]\d{2}[EW]\d{3})_Map\.tif$", k).group(1), m.get("sha256"))
+             for k, m in json.loads(state_path.read_text())["tiles"].items()]
+    state_ids = sorted(t for t, _ in pairs)  # kept as a list: duplicates fail below
+    digests = dict(pairs)
     # Every item's own id must be its folder's tile, and its map checksum
     # the state's digest of that tile.
     item_ids = []

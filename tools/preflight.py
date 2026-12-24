@@ -71,19 +71,29 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
         coll = json.loads(cpath.read_text())
         assets = coll.get("assets", {})
         for key in REQUIRED_ASSETS:
-            if key not in assets:
+            if not (assets.get(key) or {}).get("href"):
                 out.append(f"{coll['id']}: no {key} asset; finish tools/sync.py")
+        # A generated file on disk is uploaded, so it must be the file its
+        # asset names, with a checksum the loop below verifies.
         for key, name in LOCAL_FILES.items():
-            if key not in assets and (cpath.parent / name).exists():
-                out.append(f"{coll['id']}: {name} is on disk but not declared (stale?)")
+            local = cpath.parent / name
+            asset = assets.get(key) or {}
+            href = asset.get("href", "")
+            if not local.exists():
+                if key == "items":
+                    out.append(f"{coll['id']}: {name} is missing; build the tree first")
+                continue
+            if "://" in href or (cpath.parent / href).resolve() != local.resolve():
+                out.append(f"{coll['id']}: {name} is on disk but its {key} asset does not "
+                           "point at it (stale?)")
+            elif not asset.get("file:checksum"):
+                out.append(f"{coll['id']}: the {key} asset has no file:checksum")
         for key in CHECKED_ASSETS:
             asset = coll.get("assets", {}).get(key)
             if not asset or "://" in asset["href"]:
                 continue
             local = (cpath.parent / asset["href"]).resolve()
             if not local.exists():
-                if key == "items":
-                    out.append(f"{coll['id']}: items.parquet is missing; build the tree first")
                 continue
             size = local.stat().st_size
             if asset.get("file:size") not in (None, size):
