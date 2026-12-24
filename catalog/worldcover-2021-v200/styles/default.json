@@ -1,0 +1,38 @@
+{
+  "version": 8,
+  "name": "ESA WorldCover 10 m 2021 (v200): land cover classes",
+  "metadata": {
+    "portolan:description": "Land cover classes from the global overview COG, in the colours of ESA's legend (embedded in the COG's colour table). Nodata is transparent. Needs maplibre-cog-protocol for cog:// sources."
+  },
+  "sources": {
+    "basemap": {
+      "type": "raster",
+      "tileSize": 256,
+      "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
+      "tiles": [
+        "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+      ]
+    },
+    "worldcover": {
+      "type": "raster",
+      "tileSize": 256,
+      "url": "cog://https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/overview.tif",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+    }
+  },
+  "layers": [
+    {
+      "id": "basemap",
+      "type": "raster",
+      "source": "basemap"
+    },
+    {
+      "id": "worldcover",
+      "type": "raster",
+      "source": "worldcover",
+      "paint": {
+        "raster-resampling": "nearest"
+      }
+    }
+  ]
+}

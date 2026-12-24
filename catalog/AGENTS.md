@@ -1,37 +1,67 @@
-# AGENTS.md — Example Catalog
+# Agent guide: ESA WorldCover 10 m
 
-Guidance for AI agents and automated clients working with this catalog.
-
-**One rule survives every edit to this file.** Every claim here is either quoted
-from a source or measured from the data. If you cannot point at where a fact
-came from, it does not belong in this file. An agent acting on an invented join
-key or an invented column name produces a confident wrong answer, and nothing
-downstream catches it.
+Every claim here is quoted from ESA's manuals or measured from the bucket.
+The root is <https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.json>.
 
 ## What this catalog holds
 
-TODO(setup): the collections, and what each one covers. Name the public root
-URL so a client that arrived here by another route can orient itself.
+One collection per WorldCover release, with the id `worldcover-<year>-<version>`
+(for example `worldcover-2021-v200`). The root catalog's `child` links list
+them. Each collection has:
+
+- one item per 3 x 3 degree tile, whose `map` asset links ESA's COG in place
+  (`s3://esa-worldcover`, eu-central-1), with its size and sha256;
+- `items.parquet`, the stac-geoparquet index of those items;
+- `overview.tif`, a 1/120 degree global overview built by this mirror.
+
+The items sit in subcatalogs named after ESA's 60 x 60 degree macrotiles. They
+only group items: query `items.parquet` instead of crawling them.
 
 ## How to read it
 
-TODO(setup): one worked query per format you publish, each one run against the
-published files before it was written down.
+List the releases from the root:
+
+```python
+import json, urllib.request
+root = json.load(urllib.request.urlopen(
+    "https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.json"))
+print([l["href"] for l in root["links"] if l["rel"] == "child"])
+```
+
+Find the tile of a point in every release, with DuckDB:
+
+```sql
+INSTALL spatial; LOAD spatial;
+SELECT collection, id, assets.map.href AS href
+FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/*/items.parquet')
+WHERE ST_Intersects(geometry, ST_Point(-58.38, -34.60))  -- Buenos Aires
+ORDER BY collection;
+```
+
+Each collection's [README](worldcover-2021-v200/README.md) has a quickstart that
+reads a pixel, and its [agent guide](worldcover-2021-v200/AGENTS.md) the
+recipes for windows, overviews and bounding boxes.
 
 ## Join keys
 
-TODO(setup): the columns that join collections to each other, and their types.
-State which side is unique. If no two collections join, say that instead.
+The item `id` (also `worldcover:tile`) is ESA's tile name, such as `N00E009`.
+The same name covers the same 3 x 3 degrees in every release, so it joins
+releases tile to tile. Pixel grids are identical too (1/12000 degree, 36000 x
+36000 per tile). The class codes (10 to 100, 0 is nodata) are the same in every
+release.
 
 ## Quirks that produce silently wrong answers
 
-TODO(setup): the traps. A projection that is not WGS84, so lengths come out in
-feet. A column whose name differs from the one the source documentation uses. A
-category field with inconsistent casing. A geometry column that GDAL names
-`geometry_bbox` where the query you copied says `bbox`. These are the entries
-that earn this file, so write them as you find them.
+- The releases use different algorithms. ESA: "most changes between both maps
+  are due to changes in the used algorithms" (PUM v2.0, section 2.2). A pixel
+  difference between releases is not a change map.
+- EPSG:4326 pixels shrink east to west with latitude. Counting pixels is not
+  measuring area.
+- ESA's bucket sends no CORS headers, so browser code cannot read the tiles.
+  GDAL and rasterio can. The overviews here are served with CORS.
+- The overview is a mode resample at about 1 km. Do not measure areas from it.
 
 ## Structure
 
-Assets and structural links resolve relative to the object that carries them.
-Catalogs here carry no `self` link, so a client tracks its own location.
+Structural links are relative. The root carries an absolute `self` link.
+Each collection's `related` link points at the other releases.

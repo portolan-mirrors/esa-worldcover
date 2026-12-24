@@ -1,0 +1,696 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/contacts/v1.0.0/schema.json"
+  ],
+  "id": "worldcover-2020-v100",
+  "title": "ESA WorldCover 10 m 2020 (v100)",
+  "description": "The [ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) 10 m global land cover map for 2020, made with algorithm v100 from Sentinel-1 and Sentinel-2 data, in 11 classes. One item per 3 x 3 degree tile, grouped in ESA's 60 x 60 degree macrotiles. Each item links ESA's cloud-optimized GeoTIFF in place in the public `s3://esa-worldcover` bucket; nothing is copied. `items.parquet` indexes every tile, and `overview.tif` is a 1 km global overview for maps. Read the [agent guide](AGENTS.md) before you query. ESA warns that maps made with different algorithm versions are not a change product; see the README.",
+  "keywords": [
+    "land cover",
+    "land use",
+    "WorldCover",
+    "ESA",
+    "Sentinel-1",
+    "Sentinel-2",
+    "Copernicus",
+    "10 m",
+    "global",
+    "2020",
+    "v100",
+    "AWS Open Data"
+  ],
+  "license": "CC-BY-4.0",
+  "providers": [
+    {
+      "name": "European Space Agency (ESA)",
+      "roles": [
+        "licensor"
+      ],
+      "url": "https://esa-worldcover.org",
+      "description": "Funded the WorldCover project, part of ESA's 5th Earth Observation Envelope Programme (EOEP-5), and licenses the maps."
+    },
+    {
+      "name": "ESA WorldCover consortium, led by VITO",
+      "roles": [
+        "producer",
+        "processor"
+      ],
+      "url": "https://vito.be",
+      "description": "Produced and validated the maps, and manages the s3://esa-worldcover bucket on AWS."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host"
+      ],
+      "url": "https://source.coop/portolan-mirrors/esa-worldcover",
+      "email": "nissim@radiant.earth",
+      "description": "Maintains this mirror's STAC items, item index, overview and documentation. The tiles stay in ESA's bucket."
+    }
+  ],
+  "contacts": [
+    {
+      "name": "Portolan Mirrors",
+      "organization": "Portolan Mirrors",
+      "roles": [
+        "maintainer"
+      ],
+      "emails": [
+        {
+          "value": "nissim@radiant.earth"
+        }
+      ]
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -180,
+          -60,
+          180,
+          84
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2020-01-01T00:00:00Z",
+          "2020-12-31T23:59:59Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-24T22:05:26Z",
+  "worldcover:source_updated": "2022-10-25T13:45:02Z",
+  "worldcover:version": "v100",
+  "summaries": {
+    "worldcover:version": [
+      "v100"
+    ],
+    "proj:code": [
+      "EPSG:4326"
+    ],
+    "classification:classes": [
+      {
+        "value": 10,
+        "name": "tree_cover",
+        "title": "Tree cover",
+        "color_hint": "006400",
+        "description": "Any geographic area dominated by trees with a cover of 10% or more."
+      },
+      {
+        "value": 20,
+        "name": "shrubland",
+        "title": "Shrubland",
+        "color_hint": "FFBB22",
+        "description": "Any geographic area dominated by natural shrubs having a cover of 10% or more."
+      },
+      {
+        "value": 30,
+        "name": "grassland",
+        "title": "Grassland",
+        "color_hint": "FFFF4C",
+        "description": "Any geographic area dominated by natural herbaceous plants with a cover of 10% or more."
+      },
+      {
+        "value": 40,
+        "name": "cropland",
+        "title": "Cropland",
+        "color_hint": "F096FF",
+        "description": "Land covered with annual cropland that is sowed/planted and harvestable at least once within the 12 months after the sowing/planting date."
+      },
+      {
+        "value": 50,
+        "name": "built_up",
+        "title": "Built-up",
+        "color_hint": "FA0000",
+        "description": "Land covered by buildings, roads and other man-made structures such as railroads."
+      },
+      {
+        "value": 60,
+        "name": "bare_sparse_vegetation",
+        "title": "Bare / sparse vegetation",
+        "color_hint": "B4B4B4",
+        "description": "Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover during any time of the year."
+      },
+      {
+        "value": 70,
+        "name": "snow_and_ice",
+        "title": "Snow and ice",
+        "color_hint": "F0F0F0",
+        "description": "Any geographic area covered by snow or glaciers persistently."
+      },
+      {
+        "value": 80,
+        "name": "permanent_water_bodies",
+        "title": "Permanent water bodies",
+        "color_hint": "0064C8",
+        "description": "Any geographic area covered for most of the year (more than 9 months) by water bodies: lakes, reservoirs, and rivers."
+      },
+      {
+        "value": 90,
+        "name": "herbaceous_wetland",
+        "title": "Herbaceous wetland",
+        "color_hint": "0096A0",
+        "description": "Land dominated by natural herbaceous vegetation (cover of 10% or more) that is permanently or regularly flooded by fresh, brackish or salt water."
+      },
+      {
+        "value": 95,
+        "name": "mangroves",
+        "title": "Mangroves",
+        "color_hint": "00CF75",
+        "description": "Taxonomically diverse, salt-tolerant tree and other plant species which thrive in intertidal zones of sheltered tropical shores, \"overwash\" islands, and estuaries."
+      },
+      {
+        "value": 100,
+        "name": "moss_and_lichen",
+        "title": "Moss and lichen",
+        "color_hint": "FAE6A0",
+        "description": "Land covered with lichens and/or mosses."
+      },
+      {
+        "value": 0,
+        "name": "no_data",
+        "title": "No data",
+        "nodata": true,
+        "description": "Outside the mapped area. The tiles declare 0 as nodata, and their colour table makes it transparent."
+      }
+    ]
+  },
+  "item_assets": {
+    "map": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ],
+      "title": "Land cover map (ESA COG, linked in place)",
+      "data_type": "uint8",
+      "nodata": 0,
+      "classification:classes": [
+        {
+          "value": 10,
+          "name": "tree_cover",
+          "title": "Tree cover",
+          "color_hint": "006400",
+          "description": "Any geographic area dominated by trees with a cover of 10% or more."
+        },
+        {
+          "value": 20,
+          "name": "shrubland",
+          "title": "Shrubland",
+          "color_hint": "FFBB22",
+          "description": "Any geographic area dominated by natural shrubs having a cover of 10% or more."
+        },
+        {
+          "value": 30,
+          "name": "grassland",
+          "title": "Grassland",
+          "color_hint": "FFFF4C",
+          "description": "Any geographic area dominated by natural herbaceous plants with a cover of 10% or more."
+        },
+        {
+          "value": 40,
+          "name": "cropland",
+          "title": "Cropland",
+          "color_hint": "F096FF",
+          "description": "Land covered with annual cropland that is sowed/planted and harvestable at least once within the 12 months after the sowing/planting date."
+        },
+        {
+          "value": 50,
+          "name": "built_up",
+          "title": "Built-up",
+          "color_hint": "FA0000",
+          "description": "Land covered by buildings, roads and other man-made structures such as railroads."
+        },
+        {
+          "value": 60,
+          "name": "bare_sparse_vegetation",
+          "title": "Bare / sparse vegetation",
+          "color_hint": "B4B4B4",
+          "description": "Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover during any time of the year."
+        },
+        {
+          "value": 70,
+          "name": "snow_and_ice",
+          "title": "Snow and ice",
+          "color_hint": "F0F0F0",
+          "description": "Any geographic area covered by snow or glaciers persistently."
+        },
+        {
+          "value": 80,
+          "name": "permanent_water_bodies",
+          "title": "Permanent water bodies",
+          "color_hint": "0064C8",
+          "description": "Any geographic area covered for most of the year (more than 9 months) by water bodies: lakes, reservoirs, and rivers."
+        },
+        {
+          "value": 90,
+          "name": "herbaceous_wetland",
+          "title": "Herbaceous wetland",
+          "color_hint": "0096A0",
+          "description": "Land dominated by natural herbaceous vegetation (cover of 10% or more) that is permanently or regularly flooded by fresh, brackish or salt water."
+        },
+        {
+          "value": 95,
+          "name": "mangroves",
+          "title": "Mangroves",
+          "color_hint": "00CF75",
+          "description": "Taxonomically diverse, salt-tolerant tree and other plant species which thrive in intertidal zones of sheltered tropical shores, \"overwash\" islands, and estuaries."
+        },
+        {
+          "value": 100,
+          "name": "moss_and_lichen",
+          "title": "Moss and lichen",
+          "color_hint": "FAE6A0",
+          "description": "Land covered with lichens and/or mosses."
+        },
+        {
+          "value": 0,
+          "name": "no_data",
+          "title": "No data",
+          "nodata": true,
+          "description": "Outside the mapped area. The tiles declare 0 as nodata, and their colour table makes it transparent."
+        }
+      ]
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "ESA WorldCover"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "ESA WorldCover"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Collection README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Collection agent guide"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "text/html",
+      "title": "Creative Commons Attribution 4.0 International"
+    },
+    {
+      "rel": "via",
+      "href": "https://registry.opendata.aws/esa-worldcover-vito/",
+      "type": "text/html",
+      "title": "ESA WorldCover on the Registry of Open Data on AWS"
+    },
+    {
+      "rel": "via",
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/",
+      "type": "text/html",
+      "title": "The v100/2020/map/ folder in the s3://esa-worldcover bucket"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.5281/zenodo.5571936",
+      "type": "text/html",
+      "title": "ESA WorldCover 10 m 2020 (v100) on Zenodo"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30E000 (292 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30E060 (333 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30E120 (203 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30W060 (166 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30W120 (324 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile N30W180 (132 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30E000 (306 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30E060 (186 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30E120 (191 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30W060 (144 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30W120 (178 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S30W180 (57 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90E000 (14 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90E060 (7 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90E120 (52 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90W060 (19 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90W120 (45 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile S90W180 (2 tiles)"
+    },
+    {
+      "rel": "related",
+      "href": "../worldcover-2021-v200/collection.json",
+      "type": "application/json",
+      "title": "ESA WorldCover 10 m 2021 (v200), a different algorithm version"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/esa-worldcover",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/esa-worldcover/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/esa-worldcover",
+      "type": "text/html",
+      "title": "Hosting repository on Source Cooperative"
+    }
+  ],
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "Item index (stac-geoparquet)",
+      "description": "Every item of this collection, one row per tile. Query this rather than crawling the item JSON.",
+      "file:size": 224066,
+      "file:checksum": "122038c7a0491c0a07b0f7e17440332bca3652967e035416be8ae610516733b1de9d"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "overview",
+        "visual"
+      ],
+      "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
+      "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, and mosaicked into one grid with the upstream colour table. For maps of large areas and for browsers: unlike the tiles, it is served with CORS. Use the tiles for analysis. Built by `tools/make_overview.py`.",
+      "file:size": 28838611,
+      "file:checksum": "122034cf4e1442b28af64ec7f012ed01773849c7c592147a67d73a8a9a92b314ac88",
+      "start_datetime": "2020-01-01T00:00:00Z",
+      "end_datetime": "2020-12-31T23:59:59Z",
+      "proj:code": "EPSG:4326",
+      "proj:shape": [
+        17280,
+        43200
+      ],
+      "proj:transform": [
+        0.008333333333333333,
+        0,
+        -180,
+        0,
+        -0.008333333333333333,
+        84
+      ],
+      "data_type": "uint8",
+      "nodata": 0,
+      "raster:sampling": "area",
+      "classification:classes": [
+        {
+          "value": 10,
+          "name": "tree_cover",
+          "title": "Tree cover",
+          "color_hint": "006400",
+          "description": "Any geographic area dominated by trees with a cover of 10% or more."
+        },
+        {
+          "value": 20,
+          "name": "shrubland",
+          "title": "Shrubland",
+          "color_hint": "FFBB22",
+          "description": "Any geographic area dominated by natural shrubs having a cover of 10% or more."
+        },
+        {
+          "value": 30,
+          "name": "grassland",
+          "title": "Grassland",
+          "color_hint": "FFFF4C",
+          "description": "Any geographic area dominated by natural herbaceous plants with a cover of 10% or more."
+        },
+        {
+          "value": 40,
+          "name": "cropland",
+          "title": "Cropland",
+          "color_hint": "F096FF",
+          "description": "Land covered with annual cropland that is sowed/planted and harvestable at least once within the 12 months after the sowing/planting date."
+        },
+        {
+          "value": 50,
+          "name": "built_up",
+          "title": "Built-up",
+          "color_hint": "FA0000",
+          "description": "Land covered by buildings, roads and other man-made structures such as railroads."
+        },
+        {
+          "value": 60,
+          "name": "bare_sparse_vegetation",
+          "title": "Bare / sparse vegetation",
+          "color_hint": "B4B4B4",
+          "description": "Lands with exposed soil, sand, or rocks and never has more than 10% vegetated cover during any time of the year."
+        },
+        {
+          "value": 70,
+          "name": "snow_and_ice",
+          "title": "Snow and ice",
+          "color_hint": "F0F0F0",
+          "description": "Any geographic area covered by snow or glaciers persistently."
+        },
+        {
+          "value": 80,
+          "name": "permanent_water_bodies",
+          "title": "Permanent water bodies",
+          "color_hint": "0064C8",
+          "description": "Any geographic area covered for most of the year (more than 9 months) by water bodies: lakes, reservoirs, and rivers."
+        },
+        {
+          "value": 90,
+          "name": "herbaceous_wetland",
+          "title": "Herbaceous wetland",
+          "color_hint": "0096A0",
+          "description": "Land dominated by natural herbaceous vegetation (cover of 10% or more) that is permanently or regularly flooded by fresh, brackish or salt water."
+        },
+        {
+          "value": 95,
+          "name": "mangroves",
+          "title": "Mangroves",
+          "color_hint": "00CF75",
+          "description": "Taxonomically diverse, salt-tolerant tree and other plant species which thrive in intertidal zones of sheltered tropical shores, \"overwash\" islands, and estuaries."
+        },
+        {
+          "value": 100,
+          "name": "moss_and_lichen",
+          "title": "Moss and lichen",
+          "color_hint": "FAE6A0",
+          "description": "Land covered with lichens and/or mosses."
+        },
+        {
+          "value": 0,
+          "name": "no_data",
+          "title": "No data",
+          "nodata": true,
+          "description": "Outside the mapped area. The tiles declare 0 as nodata, and their colour table makes it transparent."
+        }
+      ]
+    },
+    "style": {
+      "href": "./styles/default.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Land cover classes in ESA's colours",
+      "description": "MapLibre style over the global overview COG (cog:// protocol), in the colours of ESA's legend; nodata is transparent.",
+      "file:size": 1228,
+      "file:checksum": "1220a36aeefc7f29f3d600c964b0aed031794d2edf317cc28cde1d0fb75000e362bd"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Thumbnail",
+      "description": "The Ganges delta and the Sundarbans, Bangladesh and India: the global overview over Esri World Light Gray. Rendered by tools/make_thumbnail.py.",
+      "file:size": 76334,
+      "file:checksum": "12202bc1b02c3b57c30762d405567eec7d953f5dc9e4f82bc28c40c59223faa2de7e"
+    },
+    "pum": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf",
+      "type": "application/pdf",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Product User Manual v1.0 (ESA, PDF)",
+      "description": "ESA's Product User Manual for this release: method, file format, class definitions, known limitations, citation and validation summary.",
+      "file:size": 2786899,
+      "file:checksum": "12201fa66044c95a19ee94003105fe3104e74a9b397c692eeafce648bd3ec75141f8"
+    },
+    "pvr": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PVR_V1.1.pdf",
+      "type": "application/pdf",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Product Validation Report v1.1 (ESA, PDF)",
+      "description": "ESA's Product Validation Report for this release: the independent accuracy assessment, per class and per continent.",
+      "file:size": 3722635,
+      "file:checksum": "12201010e9d06817103d3f88674ab08601c583cf17881fa0a1f87423cc73bf67184b"
+    },
+    "legend-qml": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/ESAWorldCover_ColorLegend.qml",
+      "type": "application/xml",
+      "roles": [
+        "metadata"
+      ],
+      "title": "QGIS colour legend (ESA, QML)",
+      "description": "ESA's QGIS style with the class codes, labels and colours of the Map layer.",
+      "file:size": 4777,
+      "file:checksum": "12209b3567e1c4f9cef7e0b414152e845c2209cd23ac2c5cb74b59b53a83cae35583"
+    },
+    "tile-grid": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/esa_worldcover_2020_grid.geojson",
+      "type": "application/geo+json",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Tile grid of the 2020 map (ESA, GeoJSON)",
+      "description": "ESA's 3 x 3 degree tile grid as GeoJSON polygons, one per tile name.",
+      "file:size": 5063821,
+      "file:checksum": "12206d3dc7bea6a4fb8b61dffad358be7c086637549429e7091db2895111a1ad814b"
+    },
+    "vrt": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/ESA_WorldCover_10m_2020_v100_Map_AWS.vrt",
+      "type": "application/xml",
+      "roles": [
+        "metadata"
+      ],
+      "title": "GDAL virtual mosaic of all map tiles (ESA, VRT)",
+      "description": "ESA's GDAL virtual mosaic that references every map tile of this release in the bucket. It is a mosaic of the full-resolution tiles, not an overview.",
+      "file:size": 1324634,
+      "file:checksum": "1220553587d432baa00e4101e9a2056cb8f7db52a628933449aec162ec49ad7a08aa"
+    },
+    "mosaicjson": {
+      "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/worldcover_v100_mosaic.json.gz",
+      "type": "application/gzip",
+      "roles": [
+        "metadata"
+      ],
+      "title": "MosaicJSON of all map tiles (ESA, gzip)",
+      "description": "ESA's MosaicJSON (gzip) that references every map tile of this release, for dynamic tilers.",
+      "file:size": 53287,
+      "file:checksum": "1220a77ea8e59327e64020b5e6f5c2d92df05f5aab9744499332a92797e23791356c"
+    }
+  },
+  "sci:doi": "10.5281/zenodo.5571936",
+  "sci:citation": "Zanaga, D., Van De Kerchove, R., De Keersmaecker, W., Souverijns, N., Brockmann, C., Quast, R., Wevers, J., Grosu, A., Paccini, A., Vergnaud, S., Cartus, O., Santoro, M., Fritz, S., Georgieva, I., Lesiv, M., Carter, S., Herold, M., Li, Linlin, Tsendbazar, N.E., Ramoino, F., Arino, O., 2021. ESA WorldCover 10 m 2020 v100. doi:10.5281/zenodo.5571936."
+}

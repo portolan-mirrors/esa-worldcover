@@ -1,32 +1,20 @@
-# Example Catalog
+# ESA WorldCover 10 m
 
-TODO(setup): replace this file. It is the front door to the published catalog,
-the page people land on at the public base URL. It is not the same document as
-the README in the repository root, which is never published.
+[Open in data browser](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/catalog.json) · [Source repository](https://github.com/portolan-mirrors/esa-worldcover) · [Report a problem](https://github.com/portolan-mirrors/esa-worldcover/issues) · [Hosting repository](https://source.coop/portolan-mirrors/esa-worldcover)
 
-## What is here
+[ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) is the European Space Agency's global land cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 and Sentinel-2 data by the WorldCover consortium led by VITO. This catalog is a Portolan mirror of it: one collection per release, each with one STAC item per 3 x 3 degree tile linking ESA's cloud-optimized GeoTIFF in place in `s3://esa-worldcover`, a stac-geoparquet index of the items, a 1 km global overview for maps, the class legend and the citation. No tile is copied.
 
-TODO(setup): the datasets, in one paragraph. Say what each collection covers,
-the area and the time range, and what a reader can do with it.
+| Collection | Year | Algorithm | Tiles | Docs |
+|---|---:|---|---:|---|
+| [ESA WorldCover 10 m 2020 (v100)](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/collection.json) | 2020 | v100 | 2,651 | [README](worldcover-2020-v100/README.md) · [agent guide](worldcover-2020-v100/AGENTS.md) |
+| [ESA WorldCover 10 m 2021 (v200)](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2021-v200/collection.json) | 2021 | v200 | 2,651 | [README](worldcover-2021-v200/README.md) · [agent guide](worldcover-2021-v200/AGENTS.md) |
+
+The releases use different algorithms, and ESA warns that differences between them are mostly algorithm changes, not land cover change; each collection README quotes the warning. Read the [agent guide](AGENTS.md) before you query.
 
 ## License
 
-TODO(setup): the SPDX identifier, or `other` with a link to the terms. Say who
-holds the rights and what a reuser has to attribute.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from ESA. Each collection README gives the attribution and the citation ESA asks for.
 
-## Provenance
+## Maintenance
 
-TODO(setup): where the data came from. Say whether this catalog is the official
-publication from the producing organization, or a mirror of someone else's data.
-If it is a mirror, link the upstream and say how often it syncs.
-
-## Access
-
-TODO(setup): one query someone can run without downloading anything, against a
-real published file. Run it before you paste it.
-
-```sql
--- Example shape. Replace the URL and the columns with your own.
-INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;
-SELECT count(*) FROM 'https://example.invalid/prefix/collection/data.parquet';
-```
+Built and kept current by the scripts in the [source repository](https://github.com/portolan-mirrors/esa-worldcover): a weekly job lists ESA's bucket and republishes a release only when its tiles or documents changed, or when a new release appears. Contact: [nissim@radiant.earth](mailto:nissim@radiant.earth).

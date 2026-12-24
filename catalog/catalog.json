@@ -2,15 +2,22 @@
   "type": "Catalog",
   "stac_version": "1.1.0",
   "stac_extensions": [
-    "https://schemas.portolan-sdi.org/portolan/v0.2.0/schema.json"
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
   ],
-  "id": "example-catalog",
-  "title": "Example Catalog",
-  "description": "TODO(setup): one or two sentences saying what this catalog holds, who produced the data, and who it is for. A person and an agent both read this first.",
+  "id": "esa-worldcover",
+  "title": "ESA WorldCover 10 m",
+  "description": "A Portolan mirror of [ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/), the European Space Agency's global 10 m land cover map from Sentinel-1 and Sentinel-2, in 11 classes. One collection per release; each catalogs ESA's cloud-optimized GeoTIFF tiles in place, with an item index and a 1 km global overview. Read the [agent guide](AGENTS.md) before you query.",
+  "updated": "2026-12-24T22:05:34Z",
   "links": [
     {
       "rel": "root",
       "href": "./catalog.json",
+      "type": "application/json",
+      "title": "ESA WorldCover"
+    },
+    {
+      "rel": "self",
+      "href": "https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.json",
       "type": "application/json"
     },
     {
@@ -26,14 +33,40 @@
       "title": "Catalog agent guide"
     },
     {
+      "rel": "child",
+      "href": "./worldcover-2020-v100/collection.json",
+      "type": "application/json",
+      "title": "ESA WorldCover 10 m 2020 (v100)"
+    },
+    {
+      "rel": "child",
+      "href": "./worldcover-2021-v200/collection.json",
+      "type": "application/json",
+      "title": "ESA WorldCover 10 m 2021 (v200)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/catalog.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
       "rel": "vcs",
-      "href": "https://github.com/TODO(setup)",
+      "href": "https://github.com/portolan-mirrors/esa-worldcover",
+      "type": "text/html",
       "title": "Source repository"
     },
     {
       "rel": "issues",
-      "href": "https://github.com/TODO(setup)/issues",
-      "title": "Issue tracker"
+      "href": "https://github.com/portolan-mirrors/esa-worldcover/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/esa-worldcover",
+      "type": "text/html",
+      "title": "Hosting repository on Source Cooperative"
     }
   ]
 }
