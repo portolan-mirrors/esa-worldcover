@@ -59,9 +59,10 @@ def tile_origin(tile: str) -> tuple[int, int]:
 
 
 def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out: Path,
-               tags: dict) -> None:
+               tags: dict) -> np.ndarray:
     """Write a class-code grid as an RGBA COG in the given colour table, with
-    each band's statistics embedded (GDAL's STATISTICS_* metadata)."""
+    each band's statistics embedded (GDAL's STATISTICS_* metadata). Returns
+    the class histogram it computed them from."""
     lut = np.zeros((256, 4), np.uint8)
     for code, rgba in colormap.items():
         lut[code] = rgba
@@ -81,8 +82,10 @@ def write_rgba(grid: np.ndarray, colormap: dict, west: float, north: float, out:
                            ColorInterp.alpha]
         dst.write(rgba)
         dst.update_tags(**tags)
-        for band, stats in enumerate(rgba_statistics(grid, lut), start=1):
+        counts = class_histogram(grid)
+        for band, stats in enumerate(rgba_statistics(counts, lut), start=1):
             dst.update_tags(band, **stats)
+    return counts
 
 
 def class_histogram(grid: np.ndarray, rows: int = 512) -> np.ndarray:
@@ -94,14 +97,14 @@ def class_histogram(grid: np.ndarray, rows: int = 512) -> np.ndarray:
     return counts
 
 
-def rgba_statistics(grid: np.ndarray, lut: np.ndarray) -> list[dict]:
+def rgba_statistics(class_counts: np.ndarray, lut: np.ndarray) -> list[dict]:
     """GDAL STATISTICS_* metadata of each RGBA band, from a class histogram.
 
     Red, green and blue are counted over the mapped pixels only (alpha 255),
     as GDAL does for a band with a mask; the alpha band over every pixel. The
     histogram keeps memory to 256 counts instead of full-grid float copies.
     """
-    counts = class_histogram(grid).astype(np.float64)
+    counts = class_counts.astype(np.float64)
     total = counts.sum()
     valid = counts.copy()
     valid[0] = 0
@@ -162,12 +165,11 @@ def build(state: Path, out: Path) -> dict:
             if done % 250 == 0 or done == len(tiles):
                 print(f"  {done}/{len(tiles)} tiles read", flush=True)
 
-    write_rgba(grid, colormap, west, north, out, tags={
+    counts = write_rgba(grid, colormap, west, north, out, tags={
         "source": f"{HTTPS}/{Path(first).parent}/",
         "legend": tags.get("legend", ""),
         "resampling": "mode from each tile's internal overview",
         "copyright": tags.get("copyright", "")})
-    counts = class_histogram(grid)
     return {"bbox": [west, south, east, north], "shape": [height, width],
             "classes": {int(v): int(c) for v, c in enumerate(counts) if c}}
 
