@@ -280,6 +280,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     {"release": "v200/2021", "synced": "x", "tiles": {"v200/2021/map/x.tif": {}}},
                     dict(buildable("v200/2021"), overview={"size": 1}),
                     dict(buildable("v200/2021"), docs=None),
+                    dict(buildable("v200/2021"), overview=None),
+                    dict(buildable("v200/2021"), pending=None),
+                    dict(buildable("v200/2021"), synced="2026-01-01T00:00:00.5Z"),
+                    dict(buildable("v200/2021"), docs={"v200/2021/docs/x.pdf": {
+                        "size": 1, "sha256": "0" * 64}}),
+                    dict(buildable("v200/2021"), overview={
+                        "bbox": [False, -60, 180, 84], "shape": [10, 20], "classes": {},
+                        "size": 1, "sha256": "0" * 64, "synced": "2026-01-01T00:00:00Z"}),
                     {**buildable("v200/2021"), "tiles": {
                         k: dict(v, sha256=int("1" * 64), last_modified="x", size=True)
                         for k, v in buildable("v200/2021")["tiles"].items()}},

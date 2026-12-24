@@ -1063,7 +1063,9 @@ def root_catalog(rels: list[Release]) -> dict:
 
 # ---------------------------------------------------------------- build
 
-UTC_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
+# Whole seconds only, as upstream.py writes them: the generator picks the
+# latest time by string order, which is chronological only in one format.
+UTC_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
 
 def is_utc_time(value) -> bool:
@@ -1078,6 +1080,15 @@ def is_utc_time(value) -> bool:
 
 def is_size(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def is_coord(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) \
+        and math.isfinite(value)
+
+
+def is_etag(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def is_sha256(value) -> bool:
@@ -1110,7 +1121,7 @@ def state_problems(state, release: str) -> list[str]:
         elif m.group("tile") in seen:
             out.append(f"lists the tile {m.group('tile')} twice")
         elif not (isinstance(meta, dict) and is_size(meta.get("size"))
-                  and isinstance(meta.get("etag"), str) and meta["etag"].strip()
+                  and is_etag(meta.get("etag"))
                   and is_utc_time(meta.get("last_modified")) and is_sha256(meta.get("sha256"))):
             out.append(f"has incomplete metadata for {key}")
         if m:
@@ -1123,19 +1134,19 @@ def state_problems(state, release: str) -> list[str]:
     else:
         for key, meta in docs.items():
             if not (isinstance(meta, dict) and is_size(meta.get("size"))
-                    and is_sha256(meta.get("sha256"))):
+                    and is_etag(meta.get("etag")) and is_sha256(meta.get("sha256"))):
                 out.append(f"has incomplete metadata for the doc {key}")
     ov = state.get("overview")
-    if ov is not None and not (
+    if "overview" in state and not (
             isinstance(ov, dict) and is_size(ov.get("size")) and is_sha256(ov.get("sha256"))
             and isinstance(ov.get("bbox"), list) and len(ov["bbox"]) == 4
-            and all(isinstance(v, (int, float)) for v in ov["bbox"])
+            and all(is_coord(v) for v in ov["bbox"])
             and isinstance(ov.get("shape"), list) and len(ov["shape"]) == 2
             and all(is_size(v) for v in ov["shape"])
             and isinstance(ov.get("classes"), dict) and is_utc_time(ov.get("synced"))):
         out.append("has an incomplete overview record")
-    if state.get("pending"):
-        out.append(f"still waits for {state['pending']}")
+    if "pending" in state:
+        out.append(f"still waits for {state['pending']!r}; a published state has no pending work")
     return out
 
 
@@ -1190,14 +1201,17 @@ def download_published(missing_ok: bool = False) -> list[str]:
     fetched = {}
     for rel in (index or {}).get("releases", []):
         data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json", timeout=120).read()
-        problems = state_problems(json.loads(data), rel)
+        # Parsed once; what is staged is this object, written back as plain
+        # UTF-8 JSON, so the readers see exactly what was checked.
+        state = json.loads(data.decode("utf-8"))
+        problems = state_problems(state, rel)
         if problems:
             raise SystemExit(f"sync/{coll_id(rel)}.json {'; '.join(problems)}; "
                              "the local state is unchanged")
-        fetched[f"{coll_id(rel)}.json"] = data
+        fetched[f"{coll_id(rel)}.json"] = state
     if fetched:
         try:
-            check_buildable([json.loads(d) for d in fetched.values()])
+            check_buildable(list(fetched.values()))
         except Exception as exc:  # noqa: BLE001 - any failure refuses the download
             raise SystemExit(f"the published state cannot be built ({exc!r}); "
                              "the local state is unchanged") from exc
@@ -1208,8 +1222,9 @@ def download_published(missing_ok: bool = False) -> list[str]:
     # The folders are this call's own (mkdtemp), so nothing else is removed.
     STATE.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="state.new-", dir=STATE.parent))
-    for name, data in fetched.items():
-        (staging / name).write_bytes(data)
+    for name, state in fetched.items():
+        (staging / name).write_text(json.dumps(state, indent=1, sort_keys=True) + "\n",
+                                    encoding="utf-8")
     if index is not None:
         (staging / "releases.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
     old = None
