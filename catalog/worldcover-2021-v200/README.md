@@ -53,7 +53,7 @@ href = con.execute("""
     WHERE ST_Intersects(geometry, ST_Point(4.35, 50.85))  -- central Brussels
 """).fetchone()[0]
 # The bucket is public: read it unsigned, whatever AWS profile or keys are set.
-with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     code = next(src.sample([(4.35, 50.85)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```

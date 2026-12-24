@@ -31,7 +31,7 @@ Class shares of tile S03E036 (Nairobi and the Kenyan highlands) from its coarses
 import numpy as np, rasterio
 from rasterio.enums import Resampling
 href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)
 codes, counts = np.unique(a[a > 0], return_counts=True)
 print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})
@@ -43,7 +43,7 @@ A window at full resolution (central Nairobi, 0.02 x 0.02 degrees, about 2.2 km 
 import rasterio
 from rasterio.windows import from_bounds
 href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.Env(aws_unsigned=True), rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     w = from_bounds(36.81, -1.3, 36.83, -1.28, src.transform)
     print(src.read(1, window=w).shape)
 ```
@@ -53,7 +53,7 @@ ESA's GDAL virtual mosaic (`vrt`) reads across tile edges as one raster. It name
 ```python
 import numpy as np, rasterio
 from rasterio.windows import from_bounds
-with rasterio.Env(aws_unsigned=True, AWS_REGION='eu-central-1'):
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES', AWS_REGION='eu-central-1'):
     with rasterio.open('https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/ESA_WorldCover_10m_2020_v100_Map_AWS.vrt') as src:
         a = src.read(1, window=from_bounds(36.8, -0.02, 36.84, 0.02, src.transform))
 print(a.shape, np.unique(a).tolist())
