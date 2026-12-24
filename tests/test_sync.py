@@ -242,6 +242,17 @@ with tempfile.TemporaryDirectory() as tmp:
             pass
         check(json.loads((build_catalog.STATE / "worldcover-2020-v100.json").read_text()) == old,
               "a failed download leaves the previous baseline untouched")
+        good_index = served["releases.json"]
+        for bad in (None, {"releases": []}, {"releases": ["../x"]}):
+            served["releases.json"] = bad
+            try:
+                build_catalog.download_published(missing_ok=True)
+                check(False, f"an index {bad!r} is refused")
+            except SystemExit:
+                pass
+        check(json.loads((build_catalog.STATE / "worldcover-2020-v100.json").read_text()) == old,
+              "a malformed index leaves the previous baseline untouched")
+        served["releases.json"] = good_index
         served["worldcover-2021-v200.json"] = {"release": "v200/2021", "tiles": {}}
         check(build_catalog.download_published() == ["v100/2020", "v200/2021"]
               and len(list(build_catalog.STATE.glob("worldcover-*.json"))) == 2,

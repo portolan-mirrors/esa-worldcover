@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import shutil
 import tempfile
 import sys
@@ -1079,16 +1080,22 @@ def download_published(missing_ok: bool = False) -> list[str]:
         if not (exc.code == 404 and missing_ok):
             raise
         index = None
+    else:
+        releases = index.get("releases") if isinstance(index, dict) else None
+        if not (isinstance(releases, list) and releases
+                and all(isinstance(r, str) and re.fullmatch(r"v\d+/\d{4}", r) for r in releases)):
+            raise SystemExit("the published sync/releases.json is not a list of releases; "
+                             "the local state is unchanged")
     fetched = {}
     for rel in (index or {}).get("releases", []):
         data = urllib.request.urlopen(f"{PUBLIC}/sync/{coll_id(rel)}.json", timeout=120).read()
         state = json.loads(data)
+        if not isinstance(state, dict) or not isinstance(state.get("tiles"), dict):
+            raise SystemExit(f"sync/{coll_id(rel)}.json is not a release state")
         if state.get("release") != rel:
             raise SystemExit(f"sync/{coll_id(rel)}.json describes {state.get('release')!r}, "
                              f"not {rel!r}")
         fetched[f"{coll_id(rel)}.json"] = data
-    if index is not None and not fetched:
-        raise SystemExit("the published sync/releases.json lists no release")
     # The whole generation is written to a staging folder, then swapped in
     # with two renames. If the run stops between them, work/state is absent
     # and load_states() refuses to build until the download is repeated; the

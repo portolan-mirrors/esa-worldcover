@@ -71,7 +71,8 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
         coll = json.loads(cpath.read_text())
         assets = {}
         for key, asset in (coll.get("assets") or {}).items():
-            if isinstance(asset, dict) and isinstance(asset.get("href"), str) and asset["href"]:
+            if isinstance(asset, dict) and isinstance(asset.get("href"), str) \
+                    and asset["href"].strip():
                 assets[key] = asset
             else:
                 out.append(f"{coll['id']}: the {key} asset has no usable href")
@@ -99,6 +100,10 @@ def problems(base: Path, state_dir: Path | None = None) -> list[str]:
                 continue
             local = (cpath.parent / asset["href"]).resolve()
             if not local.exists():
+                continue
+            if not local.is_file():
+                out.append(f"{coll['id']}: the {key} asset points at {asset['href']}, "
+                           "which is not a file")
                 continue
             size = local.stat().st_size
             if asset.get("file:size") not in (None, size):
