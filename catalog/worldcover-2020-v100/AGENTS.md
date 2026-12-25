@@ -31,7 +31,7 @@ Class shares of tile S03E036 (Nairobi and the Kenyan highlands) from its coarses
 import numpy as np, rasterio
 from rasterio.enums import Resampling
 href = 'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/data/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)
 codes, counts = np.unique(a[a > 0], return_counts=True)
 print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})
@@ -43,7 +43,7 @@ A window at full resolution (central Nairobi, 0.02 x 0.02 degrees, about 2.2 km 
 import rasterio
 from rasterio.windows import from_bounds
 href = 'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/data/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.open(href) as src:
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     w = from_bounds(36.81, -1.3, 36.83, -1.28, src.transform)
     print(src.read(1, window=w).shape)
 ```

@@ -52,7 +52,8 @@ href = con.execute("""
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet')
     WHERE ST_Intersects(geometry, ST_Point(36.82, -1.29))  -- central Nairobi
 """).fetchone()[0]
-with rasterio.open(href) as src:
+# Unsigned, so a stale AWS profile or keys in the environment cannot break the read.
+with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
     code = next(src.sample([(36.82, -1.29)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```

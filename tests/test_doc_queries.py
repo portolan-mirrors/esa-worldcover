@@ -55,7 +55,10 @@ def localize(code: str, lang: str) -> str:
     if not LOCAL:
         return code
     local = str((ROOT / LOCAL).resolve())
-    return code.replace(PUBLIC, local if lang == "sql" else f"file://{local}")
+    # The tile copies under <collection>/data/ are only in the bucket, never
+    # in the local tree: their URLs stay published.
+    return re.sub(re.escape(PUBLIC) + r"(?!/worldcover-[^/]+/data/)",
+                  local if lang == "sql" else f"file://{local}", code)
 
 
 def run_sql(code: str) -> list:
