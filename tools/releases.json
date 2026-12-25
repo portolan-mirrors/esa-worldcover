@@ -10,7 +10,7 @@
       "Cloud artefacts in areas with a high cloud cover % (see e.g. 7.38°E; 1.58°N): Despite the use of Sentinel-1, cloud artefacts might still appear in areas with persistent cloud cover.",
       "Hard borders (see e.g. 63°W, 23°S): In areas with a high confusion between land cover classes, Sentinel-2 orbit borders or block borders might be visible due to sensitivity of the model inference to the different amount of observations/input signal between neighbouring areas.",
       "Water on glaciers/ice sheets (e.g. 73,28°W, 49.89°S): Some areas in the ablation zone of glaciers are sometimes misclassified as water bodies.",
-      "Irrigated agriculture vs wetland confusion (e.g. 116.30°C, 29.05°N): Due to the high spectral similarity between irrigated agriculture and herbaceous wetland, sometimes misclassifications happen between those classes",
+      "Irrigated agriculture vs wetland confusion (e.g. 116.30°C [sic: 116.30°E], 29.05°N): Due to the high spectral similarity between irrigated agriculture and herbaceous wetland, sometimes misclassifications happen between those classes",
       "Lichen artefact (e.g. 94.65°E; 50.20°N): A moss/lichen artefact is visible in west-mongolia"
     ],
     "docs": [
