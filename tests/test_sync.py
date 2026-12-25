@@ -362,6 +362,72 @@ check(publish_data.todo(sts, {dest: (5, "m")}, "p") == [], "a proven copy is ski
 check(len(publish_data.todo(sts, {dest: (5, "x")}, "p")) == 1, "a different ETag is copied again")
 check(len(publish_data.todo(sts, {}, "p")) == 1, "a missing copy is copied")
 
+# The releases copied are the ones the catalog index lists, facts or not.
+with tempfile.TemporaryDirectory() as tmp:
+    real_state = publish_data.STATE
+    publish_data.STATE = Path(tmp)
+    try:
+        upstream.write_json(Path(tmp) / "releases.json", {"releases": ["v200/2021", "v300/2024"]})
+        for cid in ("worldcover-2021-v200", "worldcover-2024-v300"):
+            upstream.write_json(Path(tmp) / f"{cid}.json", {"release": cid, "tiles": {}})
+        check(sorted(publish_data.states()) == ["worldcover-2021-v200", "worldcover-2024-v300"],
+              "a release without facts in tools/releases.json is still copied")
+        (Path(tmp) / "worldcover-2024-v300.json").unlink()
+        try:
+            publish_data.states()
+            check(False, "a listed state that is missing stops the copy")
+        except SystemExit:
+            check(True, "a listed state that is missing stops the copy")
+    finally:
+        publish_data.STATE = real_state
+
+
+# copy_one: nothing reaches the bucket unless every check passes.
+import base64 as _b64
+import hashlib as _hl
+
+
+class FakeSrc:
+    def __init__(self, body):
+        self.body = body
+
+    def get_object(self, Bucket, Key):
+        import io
+        return {"Body": io.BytesIO(self.body)}
+
+
+class FakeDst:
+    def __init__(self, etag=None):
+        self.puts, self.etag = [], etag
+
+    def put_object(self, **kw):
+        self.puts.append(kw)
+        return {"ETag": '"%s"' % (self.etag or _hl.md5(kw["Body"]).hexdigest())}
+
+
+body = b"tile bytes"
+md5 = _hl.md5(body).hexdigest()
+good = {"size": len(body), "sha256": _hl.sha256(body).hexdigest(), "etag": "x-2"}
+for bad, why in ((dict(good, size=99), "a wrong size"), (dict(good, sha256="0" * 64), "a wrong sha256"),
+                 (dict(good, etag="0" * 32), "an ESA MD5 ETag that disagrees"),
+                 (dict(good, md5="0" * 32), "a recorded MD5 that disagrees")):
+    dst = FakeDst()
+    try:
+        publish_data.copy_one(FakeSrc(body), dst, "b", "k", "src", bad)
+        check(False, f"{why} is refused")
+    except ValueError:
+        check(dst.puts == [], f"{why} is refused before any upload")
+dst = FakeDst()
+check(publish_data.copy_one(FakeSrc(body), dst, "b", "p/k", "src", good) == md5
+      and len(dst.puts) == 1 and dst.puts[0]["Key"] == "p/k"
+      and dst.puts[0]["ContentMD5"] == _b64.b64encode(_hl.md5(body).digest()).decode(),
+      "a good copy is one upload with Content-MD5, and returns the MD5")
+try:
+    publish_data.copy_one(FakeSrc(body), FakeDst(etag="f" * 32), "b", "k", "src", good)
+    check(False, "a wrong bucket ETag is refused")
+except ValueError:
+    check(True, "a wrong bucket ETag is refused")
+
 if failures:
     sys.exit(1)
 print("sync logic ok")

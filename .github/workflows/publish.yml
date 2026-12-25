@@ -68,13 +68,13 @@ jobs:
           role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
           aws-region: us-west-2
 
-      # Checked last, right before the upload: a newer commit has its own
-      # run, which publishes it.
       # Every tile the items point at must already be in the bucket (the sync
       # copies them); refuse to publish items whose copy is missing.
       - name: Check every tile copy is in the bucket
         run: python tools/publish_data.py --verify
 
+      # Checked last, right before the upload: a newer commit has its own
+      # run, which publishes it.
       - name: Publish the catalog, if this commit is still the tip of main
         env:
           SHA: ${{ github.sha }}

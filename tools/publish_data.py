@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import publish  # noqa: E402
 import upstream  # noqa: E402
+from build_catalog import coll_id  # noqa: E402
 
 STATE = ROOT / "work" / "state"
 COG = "image/tiff; application=geotiff; profile=cloud-optimized"
@@ -59,15 +60,25 @@ def hosted_key(collection: str, tile_key: str) -> str:
 
 
 def states() -> dict[str, dict]:
-    """Every release state the catalog is built from, by collection id."""
-    index = json.loads((ROOT / "tools" / "releases.json").read_text())
+    """Every release state the catalog is built from, by collection id.
+
+    The releases are the ones work/state/releases.json lists, which is the
+    index tools/build_catalog.py writes and tools/publish_state.py publishes:
+    a release with no facts in tools/releases.json yet is still built and
+    published, so its tiles are copied too. A listed state that is missing
+    stops the run.
+    """
+    index_path = STATE / "releases.json"
+    if not index_path.exists():
+        raise SystemExit(f"no {index_path}; run tools/sync.py or tools/build_catalog.py first")
     out = {}
-    for path in sorted(STATE.glob("worldcover-*.json")):
-        state = json.loads(path.read_text())
-        if state.get("release") in index:
-            out[path.stem] = state
+    for release in json.loads(index_path.read_text())["releases"]:
+        path = STATE / f"{coll_id(release)}.json"
+        if not path.exists():
+            raise SystemExit(f"{index_path} lists {release}, but {path} is missing")
+        out[path.stem] = json.loads(path.read_text())
     if not out:
-        raise SystemExit(f"no release state in {STATE}; run tools/sync.py first")
+        raise SystemExit(f"{index_path} lists no release")
     return out
 
 

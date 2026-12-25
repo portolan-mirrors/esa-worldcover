@@ -1197,8 +1197,9 @@ def root_catalog(rels: list[Release]) -> dict:
         "description": (
             "A Portolan mirror of [ESA WorldCover](" + AWS_REGISTRY + "), the European Space "
             "Agency's global 10 m land cover map from Sentinel-1 and Sentinel-2, in 11 classes. "
-            "One collection per release; each catalogs ESA's cloud-optimized GeoTIFF tiles in "
-            "place, with an item index and a 1 km global overview. Read the "
+            "One collection per release; each catalogs this mirror's byte-for-byte copies of "
+            "ESA's cloud-optimized GeoTIFF tiles, which browsers can read, with an item index "
+            "and a 1 km global overview. Read the "
             "[agent guide](AGENTS.md) before you query."),
         "updated": max(r.synced for r in rels),
         "links": [
