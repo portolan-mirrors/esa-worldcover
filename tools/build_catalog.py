@@ -483,7 +483,7 @@ def style_for(rel: Release) -> dict:
 # Different places per release, so sibling cards differ.
 THUMB_FRAMES = {
     2020: (89.6, 23.2, 6.5, "The Ganges delta and the Sundarbans, Bangladesh and India"),
-    2021: (104.5, 12.5, 9.0, "Cambodia and the Mekong, with Tonle Sap"),
+    2021: (10.6, 45.7, 6.0, "The Po valley and the Alps, Italy"),
 }
 THUMB_DEFAULT = (10.0, 50.0, 14.0, "Central Europe")
 

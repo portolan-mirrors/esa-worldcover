@@ -551,9 +551,9 @@
         "thumbnail"
       ],
       "title": "Thumbnail",
-      "description": "Cambodia and the Mekong, with Tonle Sap: the global overview over Esri World Light Gray. Rendered by tools/make_thumbnail.py.",
-      "file:size": 108876,
-      "file:checksum": "122066d255f3c339564d5cc70f240c9d44f5ff29cdddf5160914736ef03ba18d3318"
+      "description": "The Po valley and the Alps, Italy: the global overview over Esri World Light Gray. Rendered by tools/make_thumbnail.py.",
+      "file:size": 74131,
+      "file:checksum": "122056e1b4844c11fad076a2963be90d1585744070f1a543c9849943c288b16997c9"
     },
     "pum": {
       "href": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf",
