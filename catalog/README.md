@@ -2,7 +2,7 @@
 
 [Open in data browser](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/esa-worldcover/catalog.json) · [Source repository](https://github.com/portolan-mirrors/esa-worldcover) · [Report a problem](https://github.com/portolan-mirrors/esa-worldcover/issues) · [Hosting repository](https://source.coop/portolan-mirrors/esa-worldcover)
 
-[ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) is the European Space Agency's global land cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 and Sentinel-2 data by the WorldCover consortium led by VITO. This catalog is a Portolan mirror of it: one collection per release, each with one STAC item per 3 x 3 degree tile linking ESA's cloud-optimized GeoTIFF in place in `s3://esa-worldcover`, a stac-geoparquet index of the items, a 1 km global overview for maps, the class legend and the citation. No tile is copied.
+[ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) is the European Space Agency's global land cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 and Sentinel-2 data by the WorldCover consortium led by VITO. This catalog is a Portolan mirror of it: one collection per release, each with one STAC item per 3 x 3 degree tile linking a byte-for-byte copy of ESA's cloud-optimized GeoTIFF from `s3://esa-worldcover`, a stac-geoparquet index of the items, a 1 km global overview for maps, the class legend and the citation. The tiles are copied because ESA's bucket sends no CORS headers.
 
 | Collection | Year | Algorithm | Tiles | Docs |
 |---|---:|---|---:|---|
@@ -36,7 +36,7 @@ The same 11 classes, codes and colours in every release (0 is nodata):
 
 ## Limits of this mirror
 
-- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, rasterio, QGIS and other desktop or server tools can. The overviews are hosted here with CORS for browsers.
+- The tiles are copies, checked against the sha256 of ESA's file. A tile ESA replaces is copied again by the weekly sync. ESA's own manuals, VRT and mosaic files stay in ESA's bucket, which sends no CORS headers, and the VRT and mosaic name ESA's tiles.
 - Each overview is a 1 km mode resample of each tile's internal 1125 px overview, not of the 10 m pixels, so an overview pixel need not hold the majority class of the 10 m pixels under it. Classes that cover small patches, such as built-up and mangroves, can shrink or disappear in it. Do not compute areas from it.
 - Only the Map layer is cataloged. The Sentinel-1 and Sentinel-2 composites in `s3://esa-worldcover-s1` and `s3://esa-worldcover-s2` are out of scope.
 

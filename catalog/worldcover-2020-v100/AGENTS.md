@@ -30,8 +30,8 @@ Class shares of tile S03E036 (Nairobi and the Kenyan highlands) from its coarses
 ```python
 import numpy as np, rasterio
 from rasterio.enums import Resampling
-href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+href = 'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/data/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
+with rasterio.open(href) as src:
     a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)
 codes, counts = np.unique(a[a > 0], return_counts=True)
 print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})
@@ -42,13 +42,13 @@ A window at full resolution (central Nairobi, 0.02 x 0.02 degrees, about 2.2 km 
 ```python
 import rasterio
 from rasterio.windows import from_bounds
-href = 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/map/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
-with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+href = 'https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/data/ESA_WorldCover_10m_2020_v100_S03E036_Map.tif'
+with rasterio.open(href) as src:
     w = from_bounds(36.81, -1.3, 36.83, -1.28, src.transform)
     print(src.read(1, window=w).shape)
 ```
 
-ESA's GDAL virtual mosaic (`vrt`) reads across tile edges as one raster. It names its tiles as `/vsis3/` paths, so GDAL needs anonymous S3 access in the bucket's region. This window straddles the equator, the edge between tiles S03E036 and N00E036, north of Nairobi:
+ESA's GDAL virtual mosaic (`vrt`) reads across tile edges as one raster. It names ESA's own tiles as `/vsis3/` paths, not this mirror's copies, so GDAL needs anonymous S3 access in ESA's bucket's region, and a browser cannot use it. This window straddles the equator, the edge between tiles S03E036 and N00E036, north of Nairobi:
 
 ```python
 import numpy as np, rasterio

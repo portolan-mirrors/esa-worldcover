@@ -67,10 +67,13 @@ with tempfile.TemporaryDirectory() as tmp:
     HASHED.clear()
     state = json.loads(path.read_text())
     state["overview"] = {"size": 1}
+    state["tiles"][key("N00E009")]["md5"] = "copied-md5"
     path.write_text(json.dumps(state))
     s = upstream.update_state("v200/2021", path, docs=["v200/2021/docs/x.pdf"])
     again = json.loads(path.read_text())
     check(not HASHED and not s["any_change"], "an unchanged listing hashes nothing")
+    check(again["tiles"][key("N00E009")].get("md5") == "copied-md5",
+          "an unchanged tile keeps the MD5 of its copy")
     check(again["synced"] == first["synced"], "an unchanged listing keeps synced")
     check("overview" in again, "an unchanged listing keeps the overview record")
 
@@ -80,6 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
     s = upstream.update_state("v200/2021", path, docs=["v200/2021/docs/x.pdf"])
     third = json.loads(path.read_text())
     check(HASHED == [key("N00E009")], "a changed ETag rehashes that tile only")
+    check("md5" not in third["tiles"][key("N00E009")], "a changed tile loses the old copy's MD5")
     check(s["changed"] == [key("N00E009")] and s["removed"] == [key("N51E003")],
           "the summary names the changed and the removed tile")
     check(key("N51E003") not in third["tiles"], "a removed tile leaves the state")
@@ -334,6 +338,29 @@ with tempfile.TemporaryDirectory() as tmp:
             check(True, "a partial state folder is refused")
     finally:
         build_catalog.STATE, urllib.request.urlopen = saved
+
+# The tile copies: where they live, and when one is copied again.
+import publish_data  # noqa: E402
+
+k = key("N00E006")
+check(build_catalog.hosted(k) == f"{build_catalog.PUBLIC}/worldcover-2021-v200/data/"
+      "ESA_WorldCover_10m_2021_v200_N00E006_Map.tif", "an item points at the copy of its tile")
+check(publish_data.hosted_key("worldcover-2021-v200", k)
+      == "worldcover-2021-v200/data/ESA_WorldCover_10m_2021_v200_N00E006_Map.tif",
+      "the copy tool writes where the items point")
+try:
+    publish_data.hosted_key("worldcover-2021-v200", "v200/2021/docs/WorldCover_PUM_V2.0.pdf")
+    check(False, "a non-tile key is refused")
+except ValueError:
+    check(True, "a non-tile key is refused")
+dest = "p/worldcover-2021-v200/data/ESA_WorldCover_10m_2021_v200_N00E006_Map.tif"
+sts = {"worldcover-2021-v200": {"tiles": {k: {"size": 5, "etag": "e", "sha256": "s"}}}}
+check(len(publish_data.todo(sts, {dest: (5, "m")}, "p")) == 1,
+      "a tile with no recorded MD5 is copied again, even when an object is there")
+sts["worldcover-2021-v200"]["tiles"][k]["md5"] = "m"
+check(publish_data.todo(sts, {dest: (5, "m")}, "p") == [], "a proven copy is skipped")
+check(len(publish_data.todo(sts, {dest: (5, "x")}, "p")) == 1, "a different ETag is copied again")
+check(len(publish_data.todo(sts, {}, "p")) == 1, "a missing copy is copied")
 
 if failures:
     sys.exit(1)

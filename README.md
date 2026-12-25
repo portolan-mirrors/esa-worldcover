@@ -16,17 +16,24 @@ and 2021 (v200).
 
 One collection per release (`worldcover-2020-v100`, `worldcover-2021-v200`).
 Each has one STAC item per 3 x 3 degree tile, grouped in subcatalogs by ESA's
-60 x 60 degree macrotiles. Each item links ESA's COG in place, with its size and
-sha256. No tile is copied. Each collection also has:
+60 x 60 degree macrotiles. Each item links this mirror's byte-for-byte copy of
+ESA's COG, at `<collection>/data/<tile file>` in the bucket, with its size and
+sha256; the asset's `alternate` entries name ESA's original (HTTPS and S3).
+ESA's bucket answers range requests but sends no CORS headers, so a browser
+cannot read the tiles there; data.source.coop does send them. The copies (about
+248 GB) are made by `tools/publish_data.py`, which checks each tile against the
+size and sha256 in the state and the bucket's ETag against its MD5. Each
+collection also has:
 
 - `items.parquet`: the stac-geoparquet index of its items;
 - `overview.tif`: a 1/120 degree (about 1 km) global overview COG, built from
   the tiles' own internal overviews with mode resampling, written as 8-bit
   RGBA in ESA's colours (alpha 0 for nodata). It is about 45 MB per release,
-  and it is served with CORS, which ESA's bucket is not;
+  for maps of large areas;
 - the class legend (`classification:classes`), a MapLibre style, a thumbnail,
-  the citation (`sci:doi`, `sci:citation`, `cite-as`), and ESA's manuals linked
-  in place.
+  the citation (`sci:doi`, `sci:citation`, `cite-as`), and ESA's manuals and
+  support files (PDFs, QML, tile grid, VRT, mosaicJSON), still linked in place
+  in ESA's bucket.
 
 The Sentinel-1 and Sentinel-2 composites (`s3://esa-worldcover-s1`, `-s2`) and
 the InputQuality layer are out of scope.
@@ -64,6 +71,7 @@ tree from the published state instead, with no hashing:
 | `tools/sync.py` | Runs the above for the releases that changed |
 | `tools/compare_published.py` | Compares every tracked catalog file with its published copy (sync verify, docs check) |
 | `tools/preflight.py` | Refuses a publish of an unbuilt tree, a placeholder root, or a local file that does not match its metadata (publish.py runs it first) |
+| `tools/publish_data.py` | Copies every tile the states list that the bucket lacks, or holds unproven, to `<collection>/data/`, checking size, sha256 and MD5 (`--verify` compares only) |
 | `tools/publish.py`, `tools/publish_state.py` | Upload the catalog, then the states the index lists |
 | `tools/validate_cogs.py` | Runs `rio cogeo validate` on a seeded sample of tiles per release |
 
@@ -82,7 +90,8 @@ frequency as yearly, so a weekly check catches a new release within a week.
 4. A changed or new release has only its new or changed tiles hashed. The job
    checks that the tiles' legend still matches the catalog's classes, then
    rebuilds the release's overview and thumbnail and regenerates the tree.
-5. The job gates the tree with the same tests as CI and publishes the catalog.
+5. The job gates the tree with the same tests as CI, copies the new or
+   changed tiles to the bucket (`tools/publish_data.py`), and publishes the catalog.
    It publishes the state last, so a failed run is retried the next week. A
    second job commits the tracked files that changed, on top of the current
    main. A third job, on every run, checks that the tree rebuilt from the
@@ -94,7 +103,7 @@ frequency as yearly, so a weekly check catches a new release within a week.
 Credentials come from the org's OIDC role
 (`arn:aws:iam::939788573396:role/source-coop-portolan-mirrors`). The
 repository stores no secret. `publish.yml` publishes main after every push
-to it. `docs-check.yml` runs the documented queries weekly and compares the
+to it, once `tools/publish_data.py --verify` shows every tile copy in place. `docs-check.yml` runs the documented queries weekly and compares the
 publication with main.
 
 GitHub disables a scheduled workflow after 60 days without repository

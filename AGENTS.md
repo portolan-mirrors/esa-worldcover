@@ -37,9 +37,15 @@ The tools and the tracked metadata of a Portolan catalog of ESA WorldCover
 Tracking issue: [portolan-data#104](https://github.com/portolan-sdi/portolan-data/issues/104).
 Contact: nissim@radiant.earth.
 
-The tiles (about 248 GB over both releases) are never copied. Items link them
-in place. The overviews, the item indexes and the metadata are the only bytes
-this repository publishes.
+The tiles (about 248 GB over both releases) are copied byte for byte to
+`<collection>/data/` in the bucket, because ESA's bucket sends no CORS headers
+and every byte the catalog points at must be readable from a browser. Items
+point at the copies; ESA's HTTPS and S3 URLs stay as the asset's `alternate`
+entries. `tools/publish_data.py` is the only writer of the copies: it checks
+each tile against the state's size and sha256 and the bucket's ETag against
+the MD5, and records the MD5 in the state (`md5` per tile). It runs before
+`tools/publish.py`, then `tools/publish_state.py` publishes the MD5s. ESA's
+manuals and support files are still linked in place.
 
 ### Edit the generator, not its output
 
@@ -69,8 +75,8 @@ commit is still the tip), both with the org's OIDC role. To publish by hand from
 the VM:
 
 ```bash
-eval "$(~/.cargo/bin/source-coop creds --format env)"
-env -u AWS_PROFILE .venv/bin/python tools/publish.py --via-proxy --confirm \
+env -u AWS_PROFILE .venv/bin/python tools/publish_data.py --via-proxy --confirm \
+  && env -u AWS_PROFILE .venv/bin/python tools/publish.py --via-proxy --confirm \
   && env -u AWS_PROFILE .venv/bin/python tools/publish_state.py --via-proxy --confirm
 ```
 

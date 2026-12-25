@@ -7,7 +7,7 @@ The root is <https://data.source.coop/portolan-mirrors/esa-worldcover/catalog.js
 
 One collection per WorldCover release, with the id `worldcover-<year>-<version>`: `worldcover-2020-v100`, `worldcover-2021-v200`. Each collection has:
 
-- one item per 3 x 3 degree tile, whose `map` asset links ESA's COG in place (`s3://esa-worldcover`, eu-central-1), with its size and sha256;
+- one item per 3 x 3 degree tile, whose `map` asset links this mirror's byte-for-byte copy of ESA's COG (from `s3://esa-worldcover`, eu-central-1), with its size and sha256;
 - `items.parquet`, the stac-geoparquet index of those items;
 - `overview.tif`, a 1/120 degree global overview built by this mirror.
 
@@ -53,7 +53,7 @@ Each collection's README has a quickstart that reads a pixel, and its agent guid
 ## Shape of the data, in every release
 
 - One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: the latitude and longitude of the tile's south-west corner.
-- The tile file is `assets.map.href`, ESA's COG over HTTPS. `assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use `--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).
+- The tile file is `assets.map.href`, this mirror's copy of ESA's COG over HTTPS, with CORS. `assets.map.alternate.esa-https.href` and `assets.map.alternate.s3.href` are ESA's original (no CORS; for `s3://`, anonymous reads: use `--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).
 - One band, uint8 class codes (see a collection README's legend or `classification:classes`). 0 is nodata.
 - A tile is 36000 x 36000 pixels (1.3 GB as uint8). Read a window or an overview level: the tiles carry six internal overview levels, down to 562 x 562 pixels, and GDAL picks the matching level on a decimated read.
 - `datetime` is null; `start_datetime` and `end_datetime` span the map year.
@@ -69,7 +69,6 @@ The item `id` (also `worldcover:tile`) is ESA's tile name, such as `N00E009`. Th
 ## Quirks that produce silently wrong answers
 
 - The releases use different algorithms. ESA: "most changes between both maps are due to changes in the used algorithms" ([PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel difference between releases is not a change map.
-- ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL and rasterio can. The overviews here are served with CORS.
 - Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, permanent water bodies.
 - The overview is a mode resample at about 1 km. Do not measure areas from it.
 

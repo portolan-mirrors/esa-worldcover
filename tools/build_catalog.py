@@ -114,6 +114,16 @@ def coll_id(release: str) -> str:
     return f"worldcover-{year}-{version}"
 
 
+def hosted(key: str) -> str:
+    """The public URL of this mirror's byte-for-byte copy of an ESA tile.
+
+    ESA's bucket sends no CORS headers, so tools/publish_data.py copies each
+    tile to <collection>/data/<file name> and the items point there.
+    """
+    release = "/".join(key.split("/")[:2])
+    return f"{PUBLIC}/{coll_id(release)}/data/{key.rsplit('/', 1)[-1]}"
+
+
 def multihash(sha256_hex: str) -> str:
     return "1220" + sha256_hex
 
@@ -228,21 +238,23 @@ def item_for(rel: Release, tile: str, macro: str, blk: str) -> dict:
     meta = rel.tiles[tile]
     lon, lat = tile_origin(tile)
     west, south, east, north = lon, lat, lon + 3, lat + 3
-    href = f"{HTTPS}/{meta['key']}"
     asset = {
-        "href": href,
+        "href": hosted(meta["key"]),
         "type": COG,
         "roles": ["data"],
-        "title": f"Land cover map, tile {tile} (ESA COG, linked in place)",
+        "title": f"Land cover map, tile {tile} (ESA COG, copied byte for byte)",
         "description": (f"ESA's WorldCover {rel.year} {rel.version} map of tile {tile}: one band "
-                        "of land cover class codes at 1/12000 degree, 36000 x 36000 pixels, in "
-                        "ESA's bucket. The class codes are in classification:classes; 0 is "
-                        "nodata."),
+                        "of land cover class codes at 1/12000 degree, 36000 x 36000 pixels. "
+                        "This mirror's byte-for-byte copy of ESA's COG, served with CORS; the "
+                        "alternates are ESA's original. The class codes are in "
+                        "classification:classes; 0 is nodata."),
         "file:size": meta["size"],
         "file:checksum": multihash(meta["sha256"]),
-        "alternate:name": "HTTPS",
-        "alternate": {"s3": {"href": f"s3://{BUCKET}/{meta['key']}",
-                             "alternate:name": "S3 (anonymous, eu-central-1)"}},
+        "alternate:name": "HTTPS (this mirror, CORS)",
+        "alternate": {"esa-https": {"href": f"{HTTPS}/{meta['key']}",
+                                    "alternate:name": "ESA original, HTTPS (no CORS)"},
+                      "s3": {"href": f"s3://{BUCKET}/{meta['key']}",
+                             "alternate:name": "ESA original, S3 (anonymous, eu-central-1)"}},
         "data_type": "uint8",
         "nodata": 0,
         "raster:sampling": "area",
@@ -303,7 +315,7 @@ def overview_asset(rel: Release) -> dict | None:
             "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own "
             "internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's "
             "colours (alpha 0 where there is no data). A picture for maps of large areas and "
-            "for browsers: unlike the tiles, it is served with CORS. Its pixels are colours, "
+            "for browsers. Its pixels are colours, "
             "not class codes: use the tiles for analysis. Built by `tools/make_overview.py`."),
         "file:size": ov["size"],
         "file:checksum": multihash(ov["sha256"]),
@@ -327,8 +339,8 @@ def collection_for(rel: Release, siblings: list[Release], thumb: Path) -> dict:
         f"The [ESA WorldCover]({AWS_REGISTRY}) 10 m global land cover map for {rel.year}, "
         f"made with algorithm {rel.version} from Sentinel-1 and Sentinel-2 data, in 11 classes. "
         f"One item per 3 x 3 degree tile, grouped in ESA's 60 x 60 degree macrotiles. "
-        "Each item links ESA's cloud-optimized GeoTIFF in place in the public "
-        f"`s3://{BUCKET}` bucket; nothing is copied. `items.parquet` indexes every tile, and "
+        "Each item links this mirror's byte-for-byte copy of ESA's cloud-optimized GeoTIFF "
+        f"from the public `s3://{BUCKET}` bucket, served with CORS. `items.parquet` indexes every tile, and "
         "`overview.tif` is a 1 km global overview for maps. Read the "
         "[agent guide](AGENTS.md) before you query.")
     if len(siblings) > 1:
@@ -427,7 +439,7 @@ def collection_for(rel: Release, siblings: list[Release], thumb: Path) -> dict:
                             "s3://esa-worldcover bucket on AWS."},
             {"name": "Portolan Mirrors", "roles": ["host"], "url": HOSTING, "email": CONTACT,
              "description": "Maintains this mirror's STAC items, item index, overview and "
-                            "documentation. The tiles stay in ESA's bucket."},
+                            "documentation, and the byte-for-byte copies of ESA's tiles."},
         ],
         "contacts": [{"name": "Portolan Mirrors", "organization": "Portolan Mirrors",
                       "roles": ["maintainer"], "emails": [{"value": CONTACT}]}],
@@ -442,7 +454,7 @@ def collection_for(rel: Release, siblings: list[Release], thumb: Path) -> dict:
             "classification:classes": classification_classes(),
         },
         "item_assets": {"map": {
-            "type": COG, "roles": ["data"], "title": "Land cover map (ESA COG, linked in place)",
+            "type": COG, "roles": ["data"], "title": "Land cover map (ESA COG, copied byte for byte)",
             "data_type": "uint8", "nodata": 0,
             "classification:classes": classification_classes()}},
         "links": links,
@@ -618,8 +630,9 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         f"`s3://{BUCKET}` bucket on AWS ({rel.total_bytes / 1e9:.1f} GB). Each tile holds "
         "one band of class codes, covering the land observed by Sentinel-2, except Antarctica.",
         "",
-        "This mirror catalogs every tile as a STAC item and links it in place: no tile is "
-        "copied. It adds an item index, a 1 km global overview for maps, and this "
+        "This mirror catalogs every tile as a STAC item and holds a byte-for-byte copy of it, "
+        "because ESA's bucket sends no CORS headers and so a browser cannot read it there. "
+        "It adds an item index, a 1 km global overview for maps, and this "
         "documentation. Read the [agent guide](AGENTS.md) before you query.",
         "",
     ]
@@ -637,13 +650,12 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "",
         "| Asset | What it is |",
         "|---|---|",
-        "| `map` on each item | ESA's COG for one tile, linked in place, with its size and "
-        "sha256 |",
+        "| `map` on each item | This mirror's copy of ESA's COG for one tile, served with CORS, "
+        "with its size and sha256; `alternate` names ESA's original |",
         "| [`items.parquet`](" + items_url(rel) + ") | stac-geoparquet index, one row per "
         "tile |",
         f"| [`overview.tif`]({PUBLIC}/{rel.id}/overview.tif) | Global overview COG at 1/120 "
-        "degree (about 1 km), RGBA in ESA's colours, built by this mirror, served with "
-        "CORS |",
+        "degree (about 1 km), RGBA in ESA's colours, built by this mirror |",
         "| `styles/default.json` | MapLibre style of the overview, in ESA's colours |",
     ] + ([f"| {', '.join(f'`{i}`' for i in doc_ids)} | ESA's manuals and support files, "
           "linked in place |"] if doc_ids else []) + [
@@ -664,7 +676,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "## Quickstart",
         "",
         "Find the tile that covers a point, then read the class there. This Python reads one "
-        "pixel of a linked tile with rasterio:",
+        "pixel of a tile with rasterio:",
         "",
         "```python",
         "import duckdb, rasterio",
@@ -675,8 +687,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         f"    FROM read_parquet('{items_url(rel)}')",
         f"    WHERE ST_Intersects(geometry, ST_Point({pt['lon']}, {pt['lat']}))  -- {pt['place']}",
         "\"\"\").fetchone()[0]",
-        "# The bucket is public: read it unsigned, whatever AWS profile or keys are set.",
-        "with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        "with rasterio.open(href) as src:",
         f"    code = next(src.sample([({pt['lon']}, {pt['lat']})]))[0]",
         "print(href.rsplit('/', 1)[-1], code)",
         "```",
@@ -755,7 +766,7 @@ def collection_readme(rel: Release, siblings: list[Release]) -> str:
         "Limits of this release in this mirror: only the Map layer is cataloged. "
         + (f.get("inputquality", "") + " " if f.get("inputquality") else "")
         + "The [catalog README](../README.md#limits-of-this-mirror) lists the limits every "
-        "release shares (no CORS on ESA's bucket, what the overview is not for).",
+        "release shares (what the overview is not for).",
         "",
         "## Provenance",
         "",
@@ -849,8 +860,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "```python",
         "import numpy as np, rasterio",
         "from rasterio.enums import Resampling",
-        f"href = '{HTTPS}/{ex['shares']['key']}'",
-        "with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        f"href = '{hosted(ex['shares']['key'])}'",
+        "with rasterio.open(href) as src:",
         "    a = src.read(1, out_shape=(562, 562), resampling=Resampling.nearest)",
         "codes, counts = np.unique(a[a > 0], return_counts=True)",
         "print({int(c): round(100 * n / counts.sum(), 1) for c, n in zip(codes, counts)})",
@@ -862,8 +873,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         "```python",
         "import rasterio",
         "from rasterio.windows import from_bounds",
-        f"href = '{HTTPS}/{ex['window']['key']}'",
-        "with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:",
+        f"href = '{hosted(ex['window']['key'])}'",
+        "with rasterio.open(href) as src:",
         f"    w = from_bounds({', '.join(str(v) for v in ex['window']['bounds'])}, src.transform)",
         "    print(src.read(1, window=w).shape)",
         "```",
@@ -872,8 +883,8 @@ def collection_agents(rel: Release, siblings: list[Release]) -> str:
         lines += [
             "",
             f"ESA's GDAL virtual mosaic (`{vrt['id']}`) reads across tile edges as one raster. "
-            "It names its tiles as `/vsis3/` paths, so GDAL needs anonymous S3 access in the "
-            "bucket's region. This window straddles the equator, the edge between tiles "
+            "It names ESA's own tiles as `/vsis3/` paths, not this mirror's copies, so GDAL "
+            "needs anonymous S3 access in ESA's bucket's region, and a browser cannot use it. This window straddles the equator, the edge between tiles "
             "S03E036 and N00E036, north of Nairobi:",
             "",
             "```python",
@@ -1018,9 +1029,9 @@ def root_readme(rels: list[Release]) -> str:
         "cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 and "
         "Sentinel-2 data by the WorldCover consortium led by VITO. This catalog is a Portolan "
         "mirror of it: one collection per release, each with one STAC item per 3 x 3 degree "
-        f"tile linking ESA's cloud-optimized GeoTIFF in place in `s3://{BUCKET}`, a "
+        f"tile linking a byte-for-byte copy of ESA's cloud-optimized GeoTIFF from `s3://{BUCKET}`, a "
         "stac-geoparquet index of the items, a 1 km global overview for maps, the class legend "
-        "and the citation. No tile is copied.",
+        "and the citation. The tiles are copied because ESA's bucket sends no CORS headers.",
         "",
         *rows,
         "",
@@ -1041,9 +1052,9 @@ def root_readme(rels: list[Release]) -> str:
         "",
         "## Limits of this mirror",
         "",
-        "- ESA's bucket sends no CORS headers, so a web page cannot read the tiles. GDAL, "
-        "rasterio, QGIS and other desktop or server tools can. The overviews are hosted here "
-        "with CORS for browsers.",
+        "- The tiles are copies, checked against the sha256 of ESA's file. A tile ESA replaces "
+        "is copied again by the weekly sync. ESA's own manuals, VRT and mosaic files stay in "
+        "ESA's bucket, which sends no CORS headers, and the VRT and mosaic name ESA's tiles.",
         "- Each overview is a 1 km mode resample of each tile's internal 1125 px overview, "
         "not of the 10 m pixels, so an overview pixel need not hold the majority class of "
         "the 10 m pixels under it. Classes that cover small patches, such as built-up and "
@@ -1086,8 +1097,9 @@ def root_agents(rels: list[Release]) -> str:
         "One collection per WorldCover release, with the id `worldcover-<year>-<version>`: "
         + ", ".join(f"`{i}`" for i in ids) + ". Each collection has:",
         "",
-        "- one item per 3 x 3 degree tile, whose `map` asset links ESA's COG in place "
-        f"(`s3://{BUCKET}`, eu-central-1), with its size and sha256;",
+        "- one item per 3 x 3 degree tile, whose `map` asset links this mirror's "
+        f"byte-for-byte copy of ESA's COG (from `s3://{BUCKET}`, eu-central-1), with its "
+        "size and sha256;",
         "- `items.parquet`, the stac-geoparquet index of those items;",
         "- `overview.tif`, a 1/120 degree global overview built by this mirror.",
         "",
@@ -1133,8 +1145,9 @@ def root_agents(rels: list[Release]) -> str:
         "",
         "- One item per 3 x 3 degree tile. The item id is ESA's tile name, such as `N00E009`: "
         "the latitude and longitude of the tile's south-west corner.",
-        "- The tile file is `assets.map.href`, ESA's COG over HTTPS. "
-        "`assets.map.alternate.s3.href` is the same file as `s3://` (anonymous reads: use "
+        "- The tile file is `assets.map.href`, this mirror's copy of ESA's COG over HTTPS, "
+        "with CORS. `assets.map.alternate.esa-https.href` and `assets.map.alternate.s3.href` "
+        "are ESA's original (no CORS; for `s3://`, anonymous reads: use "
         "`--no-sign-request` or `AWS_NO_SIGN_REQUEST=YES`).",
         "- One band, uint8 class codes (see a collection README's legend or "
         "`classification:classes`). 0 is nodata.",
@@ -1162,8 +1175,6 @@ def root_agents(rels: list[Release]) -> str:
         "- The releases use different algorithms. ESA: \"most changes between both maps are "
         f"due to changes in the used algorithms\" ([PUM v2.0, section 2.2, page 10]({HTTPS}/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)). A pixel "
         "difference between releases is not a change map.",
-        "- ESA's bucket sends no CORS headers, so browser code cannot read the tiles. GDAL "
-        "and rasterio can. The overviews here are served with CORS.",
         "- Open ocean is nodata (0). Coastal sea pixels inside a tile can be class 80, "
         "permanent water bodies.",
         "- The overview is a mode resample at about 1 km. Do not measure areas from it.",

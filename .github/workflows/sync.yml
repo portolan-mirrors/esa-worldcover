@@ -110,6 +110,14 @@ jobs:
             work/sync/summary.json
           if-no-files-found: error
 
+      # ESA's bucket sends no CORS headers, so the items point at byte-for-byte
+      # copies in this bucket. New and replaced tiles are copied (checked against
+      # the state's sha256) before the items that point at them go out; their
+      # MD5s go into the state that the last step publishes.
+      - name: Copy new tiles to the bucket
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: python tools/publish_data.py --confirm
+
       - name: Publish the catalog
         if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
         run: python tools/publish.py --confirm

@@ -13,7 +13,7 @@
   ],
   "id": "worldcover-2021-v200",
   "title": "ESA WorldCover 10 m 2021 (v200)",
-  "description": "The [ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) 10 m global land cover map for 2021, made with algorithm v200 from Sentinel-1 and Sentinel-2 data, in 11 classes. One item per 3 x 3 degree tile, grouped in ESA's 60 x 60 degree macrotiles. Each item links ESA's cloud-optimized GeoTIFF in place in the public `s3://esa-worldcover` bucket; nothing is copied. `items.parquet` indexes every tile, and `overview.tif` is a 1 km global overview for maps. Read the [agent guide](AGENTS.md) before you query. ESA warns that maps made with different algorithm versions are not a change product; see the README.",
+  "description": "The [ESA WorldCover](https://registry.opendata.aws/esa-worldcover-vito/) 10 m global land cover map for 2021, made with algorithm v200 from Sentinel-1 and Sentinel-2 data, in 11 classes. One item per 3 x 3 degree tile, grouped in ESA's 60 x 60 degree macrotiles. Each item links this mirror's byte-for-byte copy of ESA's cloud-optimized GeoTIFF from the public `s3://esa-worldcover` bucket, served with CORS. `items.parquet` indexes every tile, and `overview.tif` is a 1 km global overview for maps. Read the [agent guide](AGENTS.md) before you query. ESA warns that maps made with different algorithm versions are not a change product; see the README.",
   "keywords": [
     "land cover",
     "land use",
@@ -54,7 +54,7 @@
       ],
       "url": "https://source.coop/portolan-mirrors/esa-worldcover",
       "email": "nissim@radiant.earth",
-      "description": "Maintains this mirror's STAC items, item index, overview and documentation. The tiles stay in ESA's bucket."
+      "description": "Maintains this mirror's STAC items, item index, overview and documentation, and the byte-for-byte copies of ESA's tiles."
     }
   ],
   "contacts": [
@@ -194,7 +194,7 @@
       "roles": [
         "data"
       ],
-      "title": "Land cover map (ESA COG, linked in place)",
+      "title": "Land cover map (ESA COG, copied byte for byte)",
       "data_type": "uint8",
       "nodata": 0,
       "classification:classes": [
@@ -482,8 +482,8 @@
       ],
       "title": "Item index (stac-geoparquet)",
       "description": "Every item of this collection, one row per tile. Query this rather than crawling the item JSON.",
-      "file:size": 245429,
-      "file:checksum": "122043c97c84c2a1fb7567b6ce267338e0355428c12535a52dbd9698d3ef43eec5c3"
+      "file:size": 257040,
+      "file:checksum": "12205b3fc5a7882c7eae0960a59194bed7677601f31b47e04fcf469d96f7f981e640"
     },
     "overview": {
       "href": "./overview.tif",
@@ -493,7 +493,7 @@
         "visual"
       ],
       "title": "Global overview, 1/120 degree (about 1 km), built by this mirror",
-      "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's colours (alpha 0 where there is no data). A picture for maps of large areas and for browsers: unlike the tiles, it is served with CORS. Its pixels are colours, not class codes: use the tiles for analysis. Built by `tools/make_overview.py`.",
+      "description": "Every tile read at 360 x 360 pixels with mode resampling, from the tile's own internal overviews, mosaicked into one grid and written as 8-bit RGBA in ESA's colours (alpha 0 where there is no data). A picture for maps of large areas and for browsers. Its pixels are colours, not class codes: use the tiles for analysis. Built by `tools/make_overview.py`.",
       "file:size": 44665044,
       "file:checksum": "122069c5b490f31b4edb2d6919100d3a4e0c77cd5a49f83d4d17e40f302c3670481f",
       "start_datetime": "2021-01-01T00:00:00Z",

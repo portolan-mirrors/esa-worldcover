@@ -4,7 +4,7 @@
 
 ESA WorldCover is a global land cover map at 10 m resolution, in 11 classes, made from Copernicus Sentinel-1 radar and Sentinel-2 optical data. This collection is the map for 2020 (1 January to 31 December), made with algorithm v100 and released in October 2021. It was produced by the ESA WorldCover consortium, led by [VITO](https://vito.be), for the European Space Agency. ESA publishes it as 2,651 cloud-optimized GeoTIFF tiles of 3 x 3 degrees in the public `s3://esa-worldcover` bucket on AWS (123.7 GB). Each tile holds one band of class codes, covering the land observed by Sentinel-2, except Antarctica.
 
-This mirror catalogs every tile as a STAC item and links it in place: no tile is copied. It adds an item index, a 1 km global overview for maps, and this documentation. Read the [agent guide](AGENTS.md) before you query.
+This mirror catalogs every tile as a STAC item and holds a byte-for-byte copy of it, because ESA's bucket sends no CORS headers and so a browser cannot read it there. It adds an item index, a 1 km global overview for maps, and this documentation. Read the [agent guide](AGENTS.md) before you query.
 
 **Do not difference this map against [ESA WorldCover 10 m 2021 (v200)](../worldcover-2021-v200/README.md) to find change.** ESA: "most changes between both maps are due to changes in the used algorithms" ([PUM v2.0, section 2.2, page 10](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=10)).
 
@@ -12,9 +12,9 @@ This mirror catalogs every tile as a STAC item and links it in place: no tile is
 
 | Asset | What it is |
 |---|---|
-| `map` on each item | ESA's COG for one tile, linked in place, with its size and sha256 |
+| `map` on each item | This mirror's copy of ESA's COG for one tile, served with CORS, with its size and sha256; `alternate` names ESA's original |
 | [`items.parquet`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet) | stac-geoparquet index, one row per tile |
-| [`overview.tif`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/overview.tif) | Global overview COG at 1/120 degree (about 1 km), RGBA in ESA's colours, built by this mirror, served with CORS |
+| [`overview.tif`](https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/overview.tif) | Global overview COG at 1/120 degree (about 1 km), RGBA in ESA's colours, built by this mirror |
 | `styles/default.json` | MapLibre style of the overview, in ESA's colours |
 | `pum`, `pvr`, `legend-qml`, `tile-grid`, `vrt`, `mosaicjson` | ESA's manuals and support files, linked in place |
 
@@ -41,7 +41,7 @@ ESA's definition of each class is in the [catalog README](../README.md#legend); 
 
 ## Quickstart
 
-Find the tile that covers a point, then read the class there. This Python reads one pixel of a linked tile with rasterio:
+Find the tile that covers a point, then read the class there. This Python reads one pixel of a tile with rasterio:
 
 ```python
 import duckdb, rasterio
@@ -52,8 +52,7 @@ href = con.execute("""
     FROM read_parquet('https://data.source.coop/portolan-mirrors/esa-worldcover/worldcover-2020-v100/items.parquet')
     WHERE ST_Intersects(geometry, ST_Point(36.82, -1.29))  -- central Nairobi
 """).fetchone()[0]
-# The bucket is public: read it unsigned, whatever AWS profile or keys are set.
-with rasterio.Env(aws_unsigned=True, AWS_NO_SIGN_REQUEST='YES'), rasterio.open(href) as src:
+with rasterio.open(href) as src:
     code = next(src.sample([(36.82, -1.29)]))[0]
 print(href.rsplit('/', 1)[-1], code)
 ```
@@ -108,7 +107,7 @@ ESA lists these in the [Product User Manual](https://esa-worldcover.s3.eu-centra
 - Irrigated agriculture vs wetland confusion (e.g. 116.30°C [sic: 116.30°E], 29.05°N): Due to the high spectral similarity between irrigated agriculture and herbaceous wetland, sometimes misclassifications happen between those classes ([Product User Manual, page 16](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf#page=16))
 - Lichen artefact (e.g. 94.65°E; 50.20°N): A moss/lichen artefact is visible in west-mongolia ([Product User Manual, page 16](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/docs/WorldCover_PUM_V1.0.pdf#page=16))
 
-Limits of this release in this mirror: only the Map layer is cataloged. The bucket has no InputQuality layer for 2020: `v100/2020/` holds only `map/`, `docs/`, the grid files, the VRT and the MosaicJSON. The [catalog README](../README.md#limits-of-this-mirror) lists the limits every release shares (no CORS on ESA's bucket, what the overview is not for).
+Limits of this release in this mirror: only the Map layer is cataloged. The bucket has no InputQuality layer for 2020: `v100/2020/` holds only `map/`, `docs/`, the grid files, the VRT and the MosaicJSON. The [catalog README](../README.md#limits-of-this-mirror) lists the limits every release shares (what the overview is not for).
 
 ## Provenance
 

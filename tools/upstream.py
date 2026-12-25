@@ -123,6 +123,9 @@ def update_state(release: str, state_path: Path, hash_missing: bool = True,
         if prev and prev["size"] == meta["size"] and prev["etag"] == meta["etag"] \
                 and prev.get("sha256"):
             meta["sha256"] = prev["sha256"]
+            # The MD5 tools/publish_data.py measured when it copied the tile.
+            if prev.get("md5"):
+                meta["md5"] = prev["md5"]
         else:
             todo.append(key)
     summary = {"release": release, "tiles": len(new),

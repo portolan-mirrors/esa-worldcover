@@ -408,6 +408,7 @@ def upload_all(session, bucket: str, uploads: list[Upload], config: dict[str, st
 
 
 PROXY_ENDPOINT = "https://data.source.coop"
+PROXY_PROFILE = "source-coop-proxy"
 
 
 def via_proxy(config: dict[str, str]) -> dict[str, str]:
@@ -420,8 +421,11 @@ def via_proxy(config: dict[str, str]) -> dict[str, str]:
     account, _, product = prefix.partition("/")
     if not product:
         sys.exit(f"cannot address {config['write_prefix']} through the gateway")
+    # The source-coop-proxy profile (credential_process = source-coop creds)
+    # refreshes its keys itself; keys exported into the environment win over
+    # it in aws_session, as in CI.
     return dict(config, write_prefix=f"s3://{account}/{product}",
-                endpoint_url=PROXY_ENDPOINT, profile="")
+                endpoint_url=PROXY_ENDPOINT, profile=PROXY_PROFILE)
 
 
 def main() -> int:
